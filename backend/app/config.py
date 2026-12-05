@@ -6,12 +6,32 @@ same whether it is started from ``backend/`` or from the repository root.
 
 from __future__ import annotations
 
+import os
+import tempfile
 from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_DATA_DIR = PROJECT_ROOT / "data"
+
+
+def _default_data_dir() -> Path:
+    """Return a writable data directory for the current runtime.
+
+    Vercel Functions expose the deployment bundle as read-only and provide an
+    ephemeral writable ``/tmp``. Using a temporary directory there lets the app
+    start and serve requests; local runs keep the repository's ``data/`` path.
+    """
+    if os.environ.get("VERCEL"):
+        return Path(tempfile.gettempdir()) / "aperture"
+    return PROJECT_ROOT / "data"
+
+
+DEFAULT_DATA_DIR = _default_data_dir()
+
+if os.environ.get("VERCEL"):
+    # Matplotlib needs a writable cache directory on serverless runtimes.
+    os.environ.setdefault("MPLCONFIGDIR", str(Path(tempfile.gettempdir()) / "matplotlib"))
 
 
 class Settings(BaseSettings):

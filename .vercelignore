@@ -1,0 +1,13 @@
+# Local-only state. Vercel builds each service from its own root, and the
+# application writes to /tmp at runtime on Vercel.
+data/
+frontend/node_modules/
+frontend/dist/
+frontend/tsconfig.tsbuildinfo
+**/__pycache__/
+**/*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.env
+*.log

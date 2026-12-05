@@ -239,6 +239,15 @@ Enable authentication for any shared deployment by setting
 local administrator is `admin` with password `admin123`; change it before
 exposing the service.
 
+## Deploy on Vercel
+
+A `vercel.json` using Vercel **Services** (Beta) is included: `/api/*` is routed
+to the FastAPI service and everything else to the Vite frontend, all on one
+domain. See [`VERCEL.md`](VERCEL.md) for the environment variables and the
+serverless limitations (ephemeral `/tmp`, 4.5 MB uploads, 300 s functions). For
+the full pipeline with durable data and models, use the Docker/Compose
+deployment above on a host with a persistent disk.
+
 ---
 
 ## Configuration
@@ -248,8 +257,8 @@ Copy `.env.example` to `.env` in the project root. All settings use the
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `APERTURE_DATA_DIR` | `<project>/data` | Uploads, cleaned data, models, reports |
-| `APERTURE_DATABASE_URL` | SQLite in `data/` | SQLAlchemy database URL |
+| `APERTURE_DATA_DIR` | `<project>/data` (`/tmp/aperture` on Vercel) | Uploads, cleaned data, models, reports |
+| `APERTURE_DATABASE_URL` | SQLite in `data/` (`/tmp/aperture` on Vercel) | SQLAlchemy database URL |
 | `APERTURE_AUTH_ENABLED` | `false` | Require bearer tokens |
 | `APERTURE_TOKEN_SECRET` | placeholder | Token signing/secret material |
 | `APERTURE_TOKEN_TTL_MINUTES` | `480` | Session lifetime |

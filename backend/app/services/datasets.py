@@ -162,16 +162,28 @@ def load_raw(dataset_id: int, db: Session) -> pd.DataFrame:
 
 
 def cleaned_path(dataset_id: int) -> Path:
-    path = settings.data_dir / "cleaned" / f"dataset_{dataset_id}.parquet"
+    # Compressed pickle preserves pandas dtypes (including datetimes) without
+    # adding a Parquet engine such as pyarrow to the deployment bundle.
+    path = settings.data_dir / "cleaned" / f"dataset_{dataset_id}.pkl.gz"
     path.parent.mkdir(parents=True, exist_ok=True)
     return path
 
 
 def load_cleaned(dataset_id: int) -> pd.DataFrame:
     path = cleaned_path(dataset_id)
-    if not path.exists():
-        raise LookupError(f"Dataset {dataset_id} has not been cleaned yet.")
-    return pd.read_parquet(path)
+    if path.exists():
+        return pd.read_pickle(path)
+    # Read caches written by older versions (Parquet) when pyarrow is available.
+    legacy = settings.data_dir / "cleaned" / f"dataset_{dataset_id}.parquet"
+    if legacy.exists():
+        try:
+            return pd.read_parquet(legacy)
+        except ImportError as exc:  # pragma: no cover - only for legacy caches
+            raise LookupError(
+                f"Dataset {dataset_id} is cached in the legacy Parquet format. "
+                "Re-upload and clean it to rebuild the cache."
+            ) from exc
+    raise LookupError(f"Dataset {dataset_id} has not been cleaned yet.")
 
 
 def clean_dataset_record(
@@ -213,7 +225,7 @@ def clean_dataset_record(
         raise CleaningError("No usable transactions remain after cleaning.")
 
     path = cleaned_path(dataset_id)
-    frame.to_parquet(path, index=False)
+    frame.to_pickle(path, compression="gzip")
 
     report = jsonable(vars(cleaned.report))
     if report.get("duplicate_rows_found") and not remove_duplicates:
@@ -267,7 +279,11 @@ def delete_dataset(db: Session, dataset_id: int) -> bool:
     db.execute(Job.__table__.update().where(Job.dataset_id == dataset_id).values(dataset_id=None))
     db.delete(row)
     db.commit()
-    for path in (settings.upload_dir / Path(row.stored_path).name, cleaned_path(dataset_id)):
+    for path in (
+        settings.upload_dir / Path(row.stored_path).name,
+        cleaned_path(dataset_id),
+        settings.data_dir / "cleaned" / f"dataset_{dataset_id}.parquet",
+    ):
         try:
             path.unlink(missing_ok=True)
         except OSError:

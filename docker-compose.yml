@@ -31,7 +31,7 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      # Persist uploads, cleaned parquet files, models and reports.
+      # Persist uploads, cleaned dataset caches, models and reports.
       - ./data:/app/data
     restart: unless-stopped
 

@@ -17,7 +17,9 @@ through `backend/.python-version`.
 ## Deploy
 
 1. Import the repository at <https://vercel.com/new>.
-2. If Vercel asks, enable **Services (Beta)** for the project.
+2. In the project's **Settings → Build and Deployment**, set **Framework
+   Preset** to **Services**. Vercel only builds a `services` block when this
+   preset is selected; otherwise the deployment fails or ignores `vercel.json`.
 3. Add these environment variables for **Production** and **Preview**:
 
    | Variable | Value | Why |
@@ -33,6 +35,22 @@ through `backend/.python-version`.
 
 4. Deploy. The first request after idle may take longer while the Python
    function cold-starts.
+
+## Troubleshooting
+
+**`LAMBDA_SIZE_EXCEEDED` — total bundle exceeds 500 MB.** An earlier version
+installed `pyarrow` for the Parquet dataset cache, pushing the Python function
+to ~533 MB. The cache now uses compressed pickle (`dataset_*.pkl.gz`), so
+`pyarrow` is no longer installed, and `vercel.json` excludes test/source files
+from the function bundle. Pull the latest `main` and redeploy. If you add heavy
+dependencies later, keep the bundle under 500 MB or enable the **Large
+Functions** beta (up to 5 GB) in the project settings.
+
+**Vercel ignores `services` or reports a missing output directory.** The
+project's Framework Preset is not set to **Services** (see step 2 above).
+
+**`/api/health` returns 404 but the UI loads.** The `/api` rewrite must come
+before the catch-all rewrite. Keep the order in the included `vercel.json`.
 
 ## Serverless limits you must know
 
@@ -50,8 +68,9 @@ application:
   541,909-row dataset took ~51 s on a local machine and may exceed the limit on
   a serverless CPU.
 - Python bundles are limited to **500 MB** on the standard path (5 GB through
-  the Large Functions beta). This project's ML stack is heavy, so Vercel may
-  opt the project into Large Functions automatically.
+  the Large Functions beta). The dependency set is trimmed to stay under the
+  limit (`pyarrow` was removed and test files are excluded); see
+  Troubleshooting if a future dependency pushes it over again.
 
 ## What works well on Vercel
 

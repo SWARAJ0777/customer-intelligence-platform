@@ -1,0 +1,310 @@
+"""Dataset ingestion, validation, cleaning, storage and management."""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import time
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..config import settings
+from ..core import analytics as core_analytics
+from ..core.cleaning import CleaningError, clean_dataset
+from ..core.config import FIELD_LABELS, FIELD_KEYS, MAX_FILE_SIZE_BYTES
+from ..core.data_loader import (
+    ColumnMappingError,
+    DataLoadError,
+    apply_column_mapping,
+    detect_column_mapping,
+    file_signature,
+    read_dataset,
+    validate_mapping,
+)
+from ..models import CustomerPrediction, Dataset, Job
+from .utils import dataframe_records, jsonable
+
+logger = logging.getLogger(__name__)
+
+DEMO_CSV = settings.data_dir / "raw" / "online_retail_uci.csv"
+
+
+def safe_filename(name: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(name).name).strip("._")
+    return cleaned[:120] or "dataset.csv"
+
+
+def _dataset_dict(row: Dataset) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "name": row.name,
+        "original_filename": row.original_filename,
+        "size_bytes": row.size_bytes,
+        "row_count": row.row_count,
+        "column_count": row.column_count,
+        "status": row.status,
+        "is_active": row.is_active,
+        "mapping": json.loads(row.mapping_json),
+        "capabilities": json.loads(row.capabilities_json),
+        "quality": json.loads(row.quality_json),
+        "profile": json.loads(row.profile_json),
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+    }
+
+
+def get_dataset(db: Session, dataset_id: int) -> Dataset:
+    row = db.get(Dataset, dataset_id)
+    if row is None:
+        raise LookupError(f"Dataset {dataset_id} was not found.")
+    return row
+
+
+def list_datasets(db: Session) -> list[dict[str, Any]]:
+    rows = db.scalars(select(Dataset).order_by(Dataset.created_at.desc())).all()
+    return [_dataset_dict(row) for row in rows]
+
+
+def get_active_dataset(db: Session) -> Dataset | None:
+    return db.scalar(select(Dataset).where(Dataset.is_active.is_(True)).order_by(Dataset.created_at.desc()))
+
+
+def require_active_dataset(db: Session) -> Dataset:
+    row = get_active_dataset(db)
+    if row is None or row.status != "ready":
+        raise LookupError("No cleaned dataset is active. Upload and prepare a dataset first.")
+    return row
+
+
+def save_upload(db: Session, file_bytes: bytes, filename: str, name: str | None = None) -> dict[str, Any]:
+    """Persist an upload safely and auto-detect a column mapping."""
+    if len(file_bytes) > MAX_FILE_SIZE_BYTES:
+        raise DataLoadError(
+            f"File is {len(file_bytes) / 1_048_576:.1f} MB; the limit is "
+            f"{MAX_FILE_SIZE_BYTES / 1_048_576:.0f} MB."
+        )
+    raw = read_dataset(file_bytes, filename)  # validates type, size, structure
+    signature = file_signature(file_bytes, filename)
+    existing = db.scalar(select(Dataset).where(Dataset.sha256 == signature))
+    if existing is not None:
+        return _dataset_dict(existing)
+
+    stored_name = f"{signature.split(':')[1]}_{safe_filename(filename)}"
+    path = settings.upload_dir / stored_name
+    path.write_bytes(file_bytes)
+
+    mapping = detect_column_mapping(list(raw.columns))
+    validation = validate_mapping(mapping, list(raw.columns))
+    preview = dataframe_records(raw, 12)
+    profile = {
+        "raw_preview": preview,
+        "columns": [
+            {"name": str(column), "dtype": str(raw[column].dtype),
+             "non_null": int(raw[column].notna().sum()),
+             "sample": jsonable(raw[column].dropna().astype(str).head(3).tolist())}
+            for column in raw.columns
+        ],
+        "auto_mapping_warnings": validation.warnings,
+        "auto_mapping_errors": validation.errors,
+        "source": "user-upload",
+    }
+    row = Dataset(
+        name=(name or Path(filename).stem)[:255],
+        original_filename=safe_filename(filename),
+        stored_path=str(path.relative_to(settings.data_dir)),
+        size_bytes=len(file_bytes),
+        sha256=signature,
+        row_count=len(raw),
+        column_count=raw.shape[1],
+        mapping_json=json.dumps(mapping),
+        capabilities_json="{}",
+        quality_json="{}",
+        profile_json=json.dumps(jsonable(profile)),
+        status="uploaded",
+        is_active=False,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    logger.info("Stored dataset %s with %s rows", row.id, row.row_count)
+    return _dataset_dict(row)
+
+
+def import_demo_dataset(db: Session) -> dict[str, Any]:
+    """Register the genuine UCI Online Retail CSV shipped in data/raw."""
+    if not DEMO_CSV.exists():
+        raise FileNotFoundError(
+            "The UCI demo dataset is missing. Run scripts/download_uci_data.py first."
+        )
+    signature = file_signature(DEMO_CSV.read_bytes(), DEMO_CSV.name)
+    existing = db.scalar(select(Dataset).where(Dataset.sha256 == signature))
+    if existing is not None:
+        if existing.status != "ready":
+            clean_dataset_record(db, existing.id, existing.mapping_json and json.loads(existing.mapping_json))
+        return _dataset_dict(existing)
+    result = save_upload(db, DEMO_CSV.read_bytes(), DEMO_CSV.name, name="UCI Online Retail (genuine)")
+    profile = json.loads(get_dataset(db, result["id"]).profile_json)
+    profile["source"] = "UCI Machine Learning Repository, dataset 352 (CC BY 4.0)"
+    row = get_dataset(db, result["id"])
+    row.profile_json = json.dumps(profile)
+    db.commit()
+    return result
+
+
+def load_raw(dataset_id: int, db: Session) -> pd.DataFrame:
+    row = get_dataset(db, dataset_id)
+    path = settings.data_dir / row.stored_path
+    return read_dataset(path.read_bytes(), row.original_filename)
+
+
+def cleaned_path(dataset_id: int) -> Path:
+    path = settings.data_dir / "cleaned" / f"dataset_{dataset_id}.parquet"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def load_cleaned(dataset_id: int) -> pd.DataFrame:
+    path = cleaned_path(dataset_id)
+    if not path.exists():
+        raise LookupError(f"Dataset {dataset_id} has not been cleaned yet.")
+    return pd.read_parquet(path)
+
+
+def clean_dataset_record(
+    db: Session,
+    dataset_id: int,
+    mapping: dict[str, str | None] | None = None,
+    *,
+    date_format: str = "auto",
+    remove_duplicates: bool = False,
+    exclude_cancellations: bool = True,
+) -> dict[str, Any]:
+    """Validate, clean and persist a canonical analytical table."""
+    row = get_dataset(db, dataset_id)
+    raw = load_raw(dataset_id, db)
+    chosen_mapping = mapping or json.loads(row.mapping_json)
+    validation = validate_mapping(chosen_mapping, list(raw.columns))
+    if not validation.is_valid:
+        raise ColumnMappingError(" ".join(validation.errors))
+
+    started = time.perf_counter()
+    mapped = apply_column_mapping(raw, chosen_mapping)
+    cleaned = clean_dataset(
+        mapped,
+        chosen_mapping,
+        remove_duplicates=remove_duplicates,
+        date_format=date_format or "auto",
+    )
+    frame = cleaned.data.copy()
+    excluded = 0
+    if exclude_cancellations and "order_id" in frame.columns:
+        cancellation = frame["order_id"].astype("string").str.upper().str.startswith("C", na=False)
+        excluded = int(cancellation.sum())
+        if excluded:
+            frame = frame.loc[~cancellation].copy()
+
+    if "customer" in frame.columns:
+        frame = frame[frame["customer"].notna()].copy()
+    if frame.empty:
+        raise CleaningError("No usable transactions remain after cleaning.")
+
+    path = cleaned_path(dataset_id)
+    frame.to_parquet(path, index=False)
+
+    report = jsonable(vars(cleaned.report))
+    if report.get("duplicate_rows_found") and not remove_duplicates:
+        report["notes"].append(
+            f"{report['duplicate_rows_found']:,} exact duplicate rows were detected but retained: "
+            "without a stable line-item identifier, identical repeated purchases can be legitimate."
+        )
+    report["cancellation_rows_excluded"] = excluded
+    report["cleaning_seconds"] = round(time.perf_counter() - started, 3)
+    report["excluded_records_total"] = int(cleaned.report.rows_in - len(frame))
+    caps = jsonable(vars(cleaned.capabilities))
+    profile = json.loads(row.profile_json)
+    valid_dates = frame["order_date"].dropna() if "order_date" in frame.columns else pd.Series(dtype="datetime64[ns]")
+    profile.update({
+        "date_min": valid_dates.min().isoformat() if not valid_dates.empty else None,
+        "date_max": valid_dates.max().isoformat() if not valid_dates.empty else None,
+        "clean_rows": len(frame),
+        "clean_columns": list(frame.columns),
+        "customers": int(frame["customer"].nunique()) if "customer" in frame.columns else 0,
+        "orders": int(frame["order_id"].nunique()) if "order_id" in frame.columns else 0,
+        "revenue": float(frame["sales"].sum()),
+        "revenue_basis": cleaned.revenue_basis,
+    })
+
+    row.mapping_json = json.dumps(chosen_mapping)
+    row.capabilities_json = json.dumps(caps)
+    row.quality_json = json.dumps(report)
+    row.profile_json = json.dumps(jsonable(profile))
+    row.row_count = len(frame)
+    row.column_count = frame.shape[1]
+    row.status = "ready"
+    db.commit()
+    db.refresh(row)
+    return _dataset_dict(row)
+
+
+def activate_dataset(db: Session, dataset_id: int) -> dict[str, Any]:
+    row = get_dataset(db, dataset_id)
+    if row.status != "ready":
+        raise ValueError("Only cleaned datasets can be activated.")
+    for other in db.scalars(select(Dataset).where(Dataset.is_active.is_(True))).all():
+        other.is_active = False
+    row.is_active = True
+    db.commit()
+    return _dataset_dict(row)
+
+
+def delete_dataset(db: Session, dataset_id: int) -> bool:
+    row = get_dataset(db, dataset_id)
+    db.execute(CustomerPrediction.__table__.delete().where(CustomerPrediction.dataset_id == dataset_id))
+    db.execute(Job.__table__.update().where(Job.dataset_id == dataset_id).values(dataset_id=None))
+    db.delete(row)
+    db.commit()
+    for path in (settings.upload_dir / Path(row.stored_path).name, cleaned_path(dataset_id)):
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            logger.warning("Could not remove %s", path)
+    return True
+
+
+def dataset_preview(dataset_id: int, offset: int = 0, limit: int = 50) -> dict[str, Any]:
+    frame = load_cleaned(dataset_id)
+    total = len(frame)
+    subset = frame.iloc[max(0, offset): max(0, offset) + min(int(limit), 1000)]
+    return {
+        "total": total,
+        "offset": offset,
+        "limit": min(int(limit), 1000),
+        "columns": list(frame.columns),
+        "rows": dataframe_records(subset, 1000),
+    }
+
+
+def dataset_quality(dataset_id: int, db: Session) -> dict[str, Any]:
+    row = get_dataset(db, dataset_id)
+    return {
+        "dataset_id": dataset_id,
+        "report": json.loads(row.quality_json),
+        "capabilities": json.loads(row.capabilities_json),
+        "profile": json.loads(row.profile_json),
+    }
+
+
+def filter_options(dataset_id: int, db: Session) -> dict[str, Any]:
+    frame = load_cleaned(dataset_id)
+    caps = json.loads(get_dataset(db, dataset_id).capabilities_json)
+    from ..core.cleaning import Capabilities
+
+    caps_obj = Capabilities(**{key: caps.get(key, False) for key in Capabilities.__dataclass_fields__ if key != "derived_revenue"}) if caps else None
+    options = core_analytics.filter_options(frame, caps_obj) if caps_obj else {}
+    options["customers"] = options.get("customers", [])[:1000]
+    options["products"] = options.get("products", [])[:1000]
+    return jsonable(options)

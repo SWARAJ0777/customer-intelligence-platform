@@ -1,0 +1,227 @@
+import { useEffect, useState } from 'react';
+import { CheckCircle2, Database, Download, FileSpreadsheet, Play, Trash2, UploadCloud } from 'lucide-react';
+import { api, downloadFile } from '../lib/api';
+import { useFilters } from '../lib/filters';
+import { useFetch } from '../lib/hooks';
+import { Badge, Card, ConfirmDialog, DataTable, EmptyState, ErrorState, Loading, useToast } from '../components/ui';
+import { humanBytes, dateLabel } from '../lib/format';
+
+const FIELDS = [
+  { key: 'order_id', label: 'Order / transaction ID', required: false },
+  { key: 'order_date', label: 'Order date', required: false },
+  { key: 'sales', label: 'Sales / revenue', required: false },
+  { key: 'quantity', label: 'Quantity', required: false },
+  { key: 'unit_price', label: 'Unit price', required: false },
+  { key: 'profit', label: 'Profit', required: false },
+  { key: 'discount', label: 'Discount', required: false },
+  { key: 'product', label: 'Product', required: false },
+  { key: 'category', label: 'Category', required: false },
+  { key: 'region', label: 'Region / country', required: false },
+  { key: 'customer', label: 'Customer ID', required: true },
+];
+
+export default function Datasets() {
+  const toast = useToast();
+  const { datasets, refresh } = useFilters();
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [mapping, setMapping] = useState<Record<string, string | null>>({});
+  const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
+  const detail = useFetch<any>(selectedId ? `/datasets/${selectedId}` : null);
+  const preview = useFetch<any>(selectedId ? `/datasets/${selectedId}/preview` : null, { limit: 10 });
+
+  useEffect(() => {
+    if (detail.data) setMapping(detail.data.mapping || {});
+  }, [detail.data]);
+
+  const upload = async () => {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const result = await api.upload('/datasets/upload', file);
+      toast.notify(`Uploaded ${result.row_count.toLocaleString()} rows. Review the column mapping below.`, 'success');
+      refresh();
+      setSelectedId(result.id);
+      setFile(null);
+    } catch (error: any) { toast.notify(api.message(error), 'error'); }
+    finally { setBusy(false); }
+  };
+
+  const importDemo = async () => {
+    setBusy(true);
+    try {
+      const result = await api.post('/datasets/demo/import');
+      toast.notify('Genuine UCI Online Retail dataset is registered.', 'success');
+      refresh();
+      setSelectedId(result.id);
+    } catch (error: any) { toast.notify(api.message(error), 'error'); }
+    finally { setBusy(false); }
+  };
+
+  const clean = async () => {
+    if (!selectedId) return;
+    setBusy(true);
+    try {
+      const result = await api.post(`/datasets/${selectedId}/clean`, {
+        mapping, drop_duplicates: false, exclude_cancellations: true,
+      });
+      toast.notify(`Prepared ${result.row_count.toLocaleString()} valid transactions.`, 'success');
+      refresh();
+      detail.reload();
+    } catch (error: any) { toast.notify(api.message(error), 'error'); }
+    finally { setBusy(false); }
+  };
+
+  const activate = async () => {
+    if (!selectedId) return;
+    try {
+      await api.post(`/datasets/${selectedId}/activate`);
+      toast.notify('Dataset activated. All dashboards now use this data.', 'success');
+      refresh();
+      detail.reload();
+    } catch (error: any) { toast.notify(api.message(error), 'error'); }
+  };
+
+  const remove = async (id: number) => {
+    try {
+      await api.delete(`/datasets/${id}`);
+      toast.notify('Dataset and its derived records were deleted.', 'success');
+      if (selectedId === id) setSelectedId(null);
+      refresh();
+    } catch (error: any) { toast.notify(api.message(error), 'error'); }
+    finally { setConfirmDelete(null); }
+  };
+
+  const current = detail.data;
+  const sourceColumns: string[] = current?.profile?.columns?.map((column: any) => column.name) || [];
+  const rawRows = current?.profile?.raw_preview || [];
+  const rawColumns = rawRows.length ? Object.keys(rawRows[0]) : [];
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h2 className="text-xl font-semibold tracking-tight text-ink">Dataset upload & management</h2>
+        <p className="mt-1 text-sm text-muted">Upload CSV or Excel transactions, map columns to analytical fields, validate and activate.</p>
+      </div>
+
+      <div className="grid gap-5 xl:grid-cols-3">
+        <Card title="Upload a dataset" subtitle="CSV, XLSX or XLS · up to 100 MB · 2M rows">
+          <div className="rounded-lg border-2 border-dashed border-line bg-slate-50/70 p-6 text-center">
+            <UploadCloud size={26} className="mx-auto text-brand-500" />
+            <p className="mt-2 text-sm font-medium text-ink">Choose a transaction file</p>
+            <p className="mt-1 text-xs text-muted">Identifiers are read as text; no formulas or macros are executed.</p>
+            <input
+              type="file" accept=".csv,.xlsx,.xls" className="mt-4 block w-full text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-brand-600 file:px-3 file:py-2 file:text-white"
+              onChange={(event) => setFile(event.target.files?.[0] || null)}
+            />
+            {file && <p className="mt-2 text-xs text-muted">{file.name} · {humanBytes(file.size)}</p>}
+            <button className="btn-primary mt-4 w-full" disabled={!file || busy} onClick={upload}>{busy ? 'Uploading…' : 'Upload & detect columns'}</button>
+          </div>
+          <div className="mt-4 border-t border-line pt-4">
+            <p className="text-xs leading-relaxed text-muted">No file handy? Import the genuine <strong>UCI Online Retail</strong> dataset (541,909 transactions, CC BY 4.0).</p>
+            <button className="btn-secondary mt-3 w-full" disabled={busy} onClick={importDemo}><Database size={15} /> Import UCI reference dataset</button>
+          </div>
+        </Card>
+
+        <Card title="Registered datasets" className="xl:col-span-2" subtitle="Select a dataset to inspect mapping and quality" bodyClass="p-0">
+          {datasets.length === 0 ? <div className="p-5"><EmptyState title="No datasets yet" message="Upload a file or import the UCI reference dataset to begin." /></div> : (
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead><tr>
+                  <th className="table-head">Name</th><th className="table-head">Rows</th><th className="table-head">Status</th>
+                  <th className="table-head">Created</th><th className="table-head text-right">Actions</th>
+                </tr></thead>
+                <tbody>
+                  {datasets.map((dataset: any) => (
+                    <tr key={dataset.id} className={`cursor-pointer transition hover:bg-slate-50 ${selectedId === dataset.id ? 'bg-brand-50/60' : ''}`} onClick={() => setSelectedId(dataset.id)}>
+                      <td className="table-cell"><div className="flex items-center gap-2"><FileSpreadsheet size={15} className="text-brand-600" /><div><div className="font-medium">{dataset.name}</div><div className="text-[11px] text-muted">{dataset.original_filename}</div></div></div></td>
+                      <td className="table-cell">{dataset.row_count.toLocaleString()}</td>
+                      <td className="table-cell"><div className="flex gap-1"><Badge tone={dataset.status === 'ready' ? 'green' : 'amber'}>{dataset.status}</Badge>{dataset.is_active && <Badge tone="brand">active</Badge>}</div></td>
+                      <td className="table-cell text-xs text-muted">{dateLabel(dataset.created_at)}</td>
+                      <td className="table-cell text-right" onClick={(event) => event.stopPropagation()}>
+                        <div className="flex justify-end gap-1">
+                          <button className="btn-ghost p-1.5" title="Download original" onClick={() => downloadFile(`/datasets/${dataset.id}/download`, dataset.original_filename)}><Download size={15} /></button>
+                          {!dataset.is_active && dataset.status === 'ready' && <button className="btn-ghost p-1.5" title="Activate" onClick={activate}><Play size={15} /></button>}
+                          <button className="btn-ghost p-1.5 text-red-500" title="Delete" onClick={() => setConfirmDelete(dataset.id)}><Trash2 size={15} /></button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      </div>
+
+      {detail.loading && <Card><Loading rows={5} /></Card>}
+      {detail.error && <ErrorState message={detail.error} retry={detail.reload} />}
+
+      {current && (
+        <>
+          <Card title="Column mapping" subtitle="Map source columns to the fields used by analytics and machine learning" actions={
+            <div className="flex gap-2">
+              <button className="btn-secondary" onClick={() => setMapping(current.mapping || {})}>Reset mapping</button>
+              <button className="btn-primary" disabled={busy} onClick={clean}><CheckCircle2 size={15} /> Validate & prepare</button>
+            </div>
+          }>
+            {detail.data?.status === 'ready' && <div className="mb-4 rounded-lg border border-emerald-100 bg-emerald-50 p-3 text-xs text-emerald-700">This dataset is cleaned and ready. Re-running validation recomputes the quality report and customer features.</div>}
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {FIELDS.map((field) => (
+                <label key={field.key} className="block">
+                  <span className="label">{field.label}{field.required && <span className="ml-1 text-red-500">*</span>}</span>
+                  <select className="input" value={mapping[field.key] || ''} onChange={(event) => setMapping({ ...mapping, [field.key]: event.target.value || null })}>
+                    <option value="">— Not mapped —</option>
+                    {sourceColumns.map((column) => <option key={column} value={column}>{column}</option>)}
+                  </select>
+                </label>
+              ))}
+            </div>
+            <p className="mt-4 text-xs leading-relaxed text-muted">
+              Revenue can be a mapped Sales column, or derived from Quantity × Unit Price. Exact duplicate rows are reported but retained unless you explicitly remove them; repeated line items can be legitimate.
+            </p>
+          </Card>
+
+          <div className="grid gap-5 xl:grid-cols-2">
+            <Card title="Quality report" subtitle={current.quality?.cleaning_seconds ? `Cleaned in ${current.quality.cleaning_seconds}s` : undefined}>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {[
+                  ['Rows in', current.quality?.rows_in],
+                  ['Rows out', current.quality?.rows_out],
+                  ['Excluded', current.quality?.excluded_records_total],
+                  ['Duplicates found', current.quality?.duplicate_rows_found],
+                ].map(([label, value]) => (
+                  <div key={String(label)} className="rounded-lg bg-slate-50 p-3"><div className="text-[11px] text-muted">{label}</div><div className="mt-1 text-lg font-semibold text-ink">{Number(value || 0).toLocaleString()}</div></div>
+                ))}
+              </div>
+              <ul className="mt-4 space-y-1.5 text-xs leading-relaxed text-muted">
+                {(current.quality?.notes || []).map((note: string, index: number) => <li key={index} className="flex gap-2"><span className="text-brand-500">•</span>{note}</li>)}
+                {!current.quality?.notes?.length && <li>No cleaning notes recorded yet.</li>}
+              </ul>
+            </Card>
+            <Card title="Raw data preview" subtitle="First rows exactly as uploaded" bodyClass="p-0">
+              {rawRows.length ? (
+                <div className="max-h-[330px] overflow-auto">
+                  <DataTable columns={rawColumns.map((column) => ({ key: column, label: column }))} rows={rawRows} pageSize={6} searchKeys={[]} />
+                </div>
+              ) : <div className="p-5"><EmptyState title="No preview available" /></div>}
+            </Card>
+          </div>
+
+          {preview.data && (
+            <Card title="Cleaned dataset preview" subtitle={`${preview.data.total.toLocaleString()} validated transactions`} bodyClass="p-0">
+              <div className="max-h-[380px] overflow-auto">
+                <DataTable columns={(preview.data.columns || []).map((column: string) => ({ key: column, label: column }))} rows={preview.data.rows} pageSize={10} searchKeys={preview.data.columns || []} />
+              </div>
+            </Card>
+          )}
+        </>
+      )}
+
+      <ConfirmDialog open={confirmDelete !== null} title="Delete this dataset?" danger confirmLabel="Delete dataset"
+        message="This permanently removes the uploaded file, cleaned table, customer assignments and related jobs. This action cannot be undone."
+        onCancel={() => setConfirmDelete(null)} onConfirm={() => confirmDelete && remove(confirmDelete)} />
+    </div>
+  );
+}

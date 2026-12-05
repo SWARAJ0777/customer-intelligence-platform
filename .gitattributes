@@ -1,0 +1,23 @@
+# Normalize text files to LF in the repository so the code is identical on
+# Linux (Docker/CI) and Windows.
+* text=auto eol=lf
+
+# Keep platform scripts with Windows line endings.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary assets must never be converted.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.pdf binary
+*.xlsx binary
+*.xls binary
+*.zip binary
+*.gz binary
+*.db binary
+*.joblib binary

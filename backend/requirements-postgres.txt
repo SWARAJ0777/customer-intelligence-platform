@@ -1,0 +1,5 @@
+-r requirements.txt
+
+# PostgreSQL driver. Kept separate so SQLite-only installs do not require a
+# compiler or platform-specific wheel.
+psycopg2-binary>=2.9,<3.0

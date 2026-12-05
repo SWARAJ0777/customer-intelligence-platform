@@ -1,0 +1,39 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: aperture
+      POSTGRES_PASSWORD: aperture
+      POSTGRES_DB: aperture
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aperture -d aperture"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APERTURE_DATABASE_URL: postgresql+psycopg2://aperture:aperture@db:5432/aperture
+      APERTURE_DATA_DIR: /app/data
+      APERTURE_CORS_ORIGINS: http://localhost:8000,http://127.0.0.1:8000
+      # Set to true and change the admin password for a shared deployment.
+      APERTURE_AUTH_ENABLED: "false"
+      APERTURE_ADMIN_USER: admin
+      APERTURE_ADMIN_PASSWORD: change-me-now
+    ports:
+      - "8000:8000"
+    volumes:
+      # Persist uploads, cleaned parquet files, models and reports.
+      - ./data:/app/data
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

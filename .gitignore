@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# Node / frontend
+node_modules/
+frontend/dist/
+frontend/tsconfig.tsbuildinfo
+frontend/.vite/
+*.local
+
+# Application data (uploads, cleaned data, models, reports, database)
+data/*.db
+data/*.db-*
+data/uploads/
+data/cleaned/
+data/models/
+data/reports/
+# Raw datasets are large; re-create them with scripts/download_uci_data.py.
+data/raw/
+
+# Environment and editor files
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

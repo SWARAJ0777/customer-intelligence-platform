@@ -10,6 +10,8 @@ describe('api path handling', () => {
 
   it('extracts a human-readable error message', () => {
     expect(api.message({ response: { data: { detail: 'Dataset not found.' } } })).toBe('Dataset not found.');
+    expect(api.message({ response: { data: { detail: [{ msg: 'Field required' }, { msg: 'Invalid type' }] } } })).toBe('Field required; Invalid type');
+    expect(api.message({ code: 'ECONNABORTED' })).toContain('timed out');
     expect(api.message({ message: 'Network error' })).toBe('Network error');
     expect(api.message({})).toBe('Something went wrong. Please try again.');
   });

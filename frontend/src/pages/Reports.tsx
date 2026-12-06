@@ -3,7 +3,7 @@ import { Download, FileBarChart, Loader2 } from 'lucide-react';
 import { api, downloadFile } from '../lib/api';
 import { useFetch } from '../lib/hooks';
 import { useFilters } from '../lib/filters';
-import { Card, EmptyState, useToast } from '../components/ui';
+import { Card, EmptyState, ErrorState, Loading, useToast } from '../components/ui';
 import { humanBytes } from '../lib/format';
 
 const REPORTS = [
@@ -35,7 +35,11 @@ export default function Reports() {
     finally { setBusy(null); }
   };
 
+  if (models.loading) return <Loading rows={5} />;
+  if (models.error) return <ErrorState message={models.error} retry={models.reload} />;
   if (!models.data?.length) return <EmptyState title="No model available" message="Model evaluation and segmentation reports require a trained model." />;
+
+  const activeModel = models.data.find((model: any) => model.status === 'active') || models.data[0];
 
   return (
     <div className="space-y-5">
@@ -44,7 +48,7 @@ export default function Reports() {
       <Card title="Report options" subtitle="Applies to segment profile reports">
         <label className="block max-w-xs"><span className="label">Segment (cluster ID)</span>
           <select className="input" value={cluster} onChange={(event) => setCluster(event.target.value)}>
-            {Array.from({ length: models.data?.[0]?.cluster_count || 2 }).map((_, index) => <option key={index} value={index}>Cluster {index}</option>)}
+            {Array.from({ length: activeModel?.cluster_count || 2 }).map((_, index) => <option key={index} value={index}>Cluster {index}</option>)}
           </select>
         </label>
       </Card>

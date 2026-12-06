@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Download, FileSpreadsheet, UploadCloud } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { api, downloadFile } from '../lib/api';
 import { useFetch } from '../lib/hooks';
-import { Badge, Card, DataTable, EmptyState, ErrorState, Loading, useToast } from '../components/ui';
+import { Badge, Card, DataTable, EmptyState, ErrorState, FileDropzone, Loading, useToast } from '../components/ui';
 import { number } from '../lib/format';
 
 export default function Bulk() {
@@ -11,45 +11,74 @@ export default function Bulk() {
   const features = useFetch<any>('/analytics/features');
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [result, setResult] = useState<any>(null);
   const [error, setError] = useState('');
 
   const run = async () => {
     if (!file) return;
-    setBusy(true); setError(''); setResult(null);
+    setBusy(true);
+    setError('');
+    setResult(null);
+    setUploadProgress(0);
     try {
-      const output = await api.upload('/assignment/bulk', file);
+      const output = await api.upload('/assignment/bulk', file, {
+        onProgress: (pct) => setUploadProgress(pct),
+      });
       setResult(output);
-      if (output.status === 'invalid') toast.notify(output.message, 'error');
-      else toast.notify(`Assigned ${output.valid_rows.toLocaleString()} customers in ${number(output.ood_rows)} flagged as unusual.`, 'success');
-    } catch (err: any) { setError(api.message(err)); }
-    finally { setBusy(false); }
+      if (output.status === 'invalid') {
+        toast.notify(output.message, 'error');
+      } else {
+        setFile(null);
+        toast.notify(
+          `Assigned ${output.valid_rows.toLocaleString()} customers (${number(output.ood_rows)} flagged as unusual).`,
+          'success',
+        );
+      }
+    } catch (err: any) {
+      const msg = api.message(err);
+      setError(msg);
+      toast.notify(msg, 'error');
+    } finally {
+      setBusy(false);
+      setUploadProgress(null);
+    }
   };
 
   if (features.loading || model.loading) return <Loading rows={5} />;
+  if (features.error && !model.data) return <ErrorState message={features.error} retry={features.reload} />;
 
   const required = (features.data?.available || []).map((item: any) => item.name);
+  const modelFeatures: string[] = model.data?.features?.length ? model.data.features : required;
+
   return (
     <div className="space-y-5">
       <div><h2 className="text-xl font-semibold tracking-tight text-ink">Bulk customer assignment</h2><p className="mt-1 text-sm text-muted">Upload a table of new customers; the saved pipeline assigns segments and flags unusual records.</p></div>
 
       <div className="grid gap-5 xl:grid-cols-3">
         <Card title="Batch file" subtitle={model.data ? `Using ${model.data.version}` : 'No active model'}>
-          <div className="rounded-lg border-2 border-dashed border-line bg-slate-50/70 p-6 text-center">
-            <UploadCloud size={24} className="mx-auto text-brand-500" />
-            <p className="mt-2 text-sm font-medium">CSV or Excel feature table</p>
-            <p className="mt-1 text-xs text-muted">One row per customer, with the feature columns below. Max 50 MB.</p>
-            <input type="file" accept=".csv,.xlsx,.xls" className="mt-4 block w-full text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-brand-600 file:px-3 file:py-2 file:text-white"
-              onChange={(event) => setFile(event.target.files?.[0] || null)} />
-            {file && <p className="mt-2 text-xs text-muted">{file.name}</p>}
-            <button className="btn-primary mt-4 w-full" disabled={!file || busy || !model.data} onClick={run}>{busy ? 'Assigning…' : 'Assign all customers'}</button>
-          </div>
-          {error && <p className="mt-3 rounded-lg bg-red-50 p-3 text-xs text-red-700">{error}</p>}
+          <FileDropzone
+            file={file}
+            onFileChange={(next) => {
+              setFile(next);
+              setError('');
+            }}
+            maxSizeMb={50}
+            title="CSV or Excel feature table"
+            hint="One row per customer, with the feature columns below. Max 50 MB."
+            disabled={busy}
+            progress={uploadProgress}
+            error={error || null}
+          />
+          <button className="btn-primary mt-4 w-full" disabled={!file || busy || !model.data} onClick={run}>
+            {busy ? 'Assigning…' : 'Assign all customers'}
+          </button>
+          {!model.data && <p className="mt-2 text-xs text-amber-700">Activate a trained model in Customer Segmentation before assigning a batch.</p>}
         </Card>
 
         <Card title="Required columns" subtitle="Derived from the active model's feature schema" className="xl:col-span-2">
           <div className="flex flex-wrap gap-2">
-            {required.map((name: string) => <span key={name} className="chip font-mono">{name}</span>)}
+            {modelFeatures.map((name: string) => <span key={name} className="chip font-mono">{name}</span>)}
           </div>
           <p className="mt-4 text-xs leading-relaxed text-muted">
             Missing, negative or non-numeric values are reported as invalid rows and excluded, not silently replaced. Customers outside the training distribution are flagged, and severe cases are marked for abstention instead of a forced assignment. The model is never retrained during bulk assignment.
@@ -68,11 +97,16 @@ export default function Bulk() {
 
           {result.status === 'ok' && (
             <Card title="Assignment results" subtitle={`${result.assigned?.length || 0} rows shown`} actions={
-              <button className="btn-primary px-3 py-1.5 text-xs" onClick={() => downloadFile(`/assignment/bulk/${result.download_token}/download`, `customer_assignments_${result.download_token}.csv`)}><Download size={14} /> Export CSV</button>
+              <button
+                className="btn-primary px-3 py-1.5 text-xs"
+                onClick={() => downloadFile(`/assignment/bulk/${result.download_token}/download`, `customer_assignments_${result.download_token}.csv`).catch((err) => toast.notify(api.message(err), 'error'))}
+              >
+                <Download size={14} /> Export CSV
+              </button>
             } bodyClass="p-0">
               <div className="p-5"><DataTable
                 columns={[
-                  ...required.slice(0, 6).map((name: string) => ({ key: name, label: name.replace(/_/g, ' '), render: (row: any) => number(Number(row[name]), 2) })),
+                  ...modelFeatures.slice(0, 6).map((name: string) => ({ key: name, label: name.replace(/_/g, ' '), render: (row: any) => number(Number(row[name]), 2) })),
                   { key: 'segment', label: 'Segment', render: (row: any) => <Badge tone="brand">{row.segment}</Badge> },
                   { key: 'quality', label: 'Quality', render: (row: any) => <Badge tone={row.quality === 'high' ? 'green' : row.quality === 'medium' ? 'amber' : 'red'}>{row.quality}</Badge> },
                   { key: 'ood_flag', label: 'OOD', render: (row: any) => row.ood_flag ? <Badge tone="red">flagged</Badge> : <span className="text-xs text-muted">—</span> },

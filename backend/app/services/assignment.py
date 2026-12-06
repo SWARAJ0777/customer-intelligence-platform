@@ -6,8 +6,6 @@ reported as distances and quality bands, never as calibrated probabilities.
 
 from __future__ import annotations
 
-import io
-import json
 import uuid
 from pathlib import Path
 from typing import Any
@@ -17,6 +15,7 @@ import pandas as pd
 from sqlalchemy.orm import Session
 
 from ..config import settings
+from ..core.data_loader import read_tabular_file
 from ..models import Dataset
 from . import datasets, ml
 from .preprocessing import ood_flags
@@ -136,16 +135,12 @@ def bulk_assign(db: Session, file_bytes: bytes, filename: str, model_id: int | N
     model = ml.get_model(db, model_id)
     bundle = ml.load_bundle(model)
     features = bundle["features"]
-    extension = Path(filename).suffix.lower()
-    try:
-        if extension in {".xlsx", ".xls"}:
-            raw = pd.read_excel(io.BytesIO(file_bytes))
-        else:
-            raw = pd.read_csv(io.BytesIO(file_bytes))
-    except Exception as exc:
-        raise ValueError(f"The batch file could not be read: {exc}") from exc
-    if raw.empty:
-        raise ValueError("The batch file contains no rows.")
+    raw = read_tabular_file(
+        file_bytes,
+        filename,
+        max_size_bytes=50 * 1024 * 1024,
+        as_text=False,
+    )
     raw.columns = [str(column).strip() for column in raw.columns]
 
     missing = [name for name in features if name not in raw.columns]

@@ -9,8 +9,12 @@ export default function Quality() {
   const { datasets, activeDataset } = useFilters();
   const [chosen, setChosen] = useState<string>('');
   const datasetId = chosen || String(activeDataset?.id || datasets[0]?.id || '');
+  const selectedDataset = datasets.find((dataset: any) => String(dataset.id) === datasetId);
   const quality = useFetch<any>(datasetId ? `/datasets/${datasetId}/quality` : null);
-  const preview = useFetch<any>(datasetId ? `/datasets/${datasetId}/preview` : null, { limit: 30, offset: 0 });
+  const preview = useFetch<any>(
+    datasetId && selectedDataset?.status === 'ready' ? `/datasets/${datasetId}/preview` : null,
+    { limit: 30, offset: 0 },
+  );
 
   if (!datasetId) return <EmptyState title="No dataset available" message="Upload or import a dataset first." />;
   if (quality.loading) return <Loading rows={6} />;
@@ -81,7 +85,13 @@ export default function Quality() {
       </div>
 
       <Card title="Cleaned data explorer" subtitle="Search, sort and inspect validated transactions" bodyClass="p-0">
-        {preview.data ? (
+        {selectedDataset?.status !== 'ready' ? (
+          <div className="p-5"><EmptyState title="Dataset not cleaned yet" message="Validate and prepare this dataset on the Datasets page to inspect cleaned rows." /></div>
+        ) : preview.loading ? (
+          <div className="p-5"><Loading rows={4} /></div>
+        ) : preview.error ? (
+          <div className="p-5"><ErrorState message={preview.error} retry={preview.reload} /></div>
+        ) : preview.data ? (
           <div className="p-5">
             <DataTable
               columns={(preview.data.columns || []).map((column: string) => ({ key: column, label: column }))}
@@ -89,7 +99,7 @@ export default function Quality() {
               emptyMessage="No cleaned rows to display."
             />
           </div>
-        ) : <div className="p-5"><Loading rows={4} /></div>}
+        ) : null}
       </Card>
     </div>
   );

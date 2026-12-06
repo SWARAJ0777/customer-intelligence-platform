@@ -6,6 +6,7 @@ app never evaluates formulas, macros or Python embedded in an upload.
 
 from __future__ import annotations
 
+import codecs
 import csv
 import hashlib
 import io
@@ -71,14 +72,20 @@ def _dedupe_columns(columns: list[object]) -> list[str]:
 
 def _sniff_delimiter(sample: str) -> str:
     """Detect common delimiters without relying on file extensions."""
+    if "\n" in sample and len(sample) > 1000:
+        sample = sample.rsplit("\n", 1)[0]
     try:
         dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
         return dialect.delimiter
     except csv.Error:
+        first_line = sample.splitlines()[0] if sample.splitlines() else ""
+        for candidate in (",", ";", "\t", "|"):
+            if candidate in first_line:
+                return candidate
         return ","
 
 
-def validate_file(filename: str, size: int) -> None:
+def validate_file(filename: str, size: int, max_size_bytes: int = MAX_FILE_SIZE_BYTES) -> None:
     extension = Path(filename).suffix.lower()
     if extension not in SUPPORTED_EXTENSIONS:
         supported = ", ".join(sorted(SUPPORTED_EXTENSIONS))
@@ -87,17 +94,31 @@ def validate_file(filename: str, size: int) -> None:
         )
     if size <= 0:
         raise DataLoadError("The uploaded file is empty.")
-    if size > MAX_FILE_SIZE_BYTES:
+    if size > max_size_bytes:
+        max_mb = max_size_bytes / 1_048_576
         raise DataLoadError(
-            f"The file is {size / 1_048_576:.1f} MB. The maximum allowed size is {MAX_FILE_SIZE_MB} MB."
+            f"The file is {size / 1_048_576:.1f} MB. The maximum allowed size is {max_mb:.0f} MB."
         )
 
 
-def _read_csv(file_bytes: bytes) -> pd.DataFrame:
+def _candidate_encodings(file_bytes: bytes) -> tuple[str, ...]:
+    if file_bytes.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return ("utf-16", "utf-8-sig", "utf-8", "cp1252", "latin-1")
+    return ("utf-8-sig", "utf-8", "cp1252", "latin-1")
+
+
+def _decode_prefix(sample_bytes: bytes, encoding: str) -> str:
+    decoder = codecs.getincrementaldecoder(encoding)()
+    return decoder.decode(sample_bytes, final=False)
+
+
+def _read_csv(file_bytes: bytes, *, as_text: bool = True) -> pd.DataFrame:
+    encodings = _candidate_encodings(file_bytes)
     decoded_for_sniff = None
-    for encoding in ("utf-8-sig", "utf-8", "cp1252", "latin-1"):
+    chosen_encoding = encodings[0]
+    for encoding in encodings:
         try:
-            decoded_for_sniff = file_bytes[:131_072].decode(encoding)
+            decoded_for_sniff = _decode_prefix(file_bytes[:131_072], encoding)
             chosen_encoding = encoding
             break
         except UnicodeDecodeError:
@@ -107,13 +128,17 @@ def _read_csv(file_bytes: bytes) -> pd.DataFrame:
 
     delimiter = _sniff_delimiter(decoded_for_sniff)
     last_error: Exception | None = None
-    for encoding in (chosen_encoding, "utf-8-sig", "cp1252", "latin-1"):
+    tried: list[str] = []
+    for encoding in (chosen_encoding, *encodings):
+        if encoding in tried:
+            continue
+        tried.append(encoding)
         try:
             return pd.read_csv(
                 io.BytesIO(file_bytes),
                 encoding=encoding,
                 sep=delimiter,
-                dtype=str,
+                dtype=str if as_text else None,
                 keep_default_na=True,
                 on_bad_lines="error",
                 skipinitialspace=True,
@@ -132,14 +157,14 @@ def _read_csv(file_bytes: bytes) -> pd.DataFrame:
     raise DataLoadError(f"The CSV file could not be read: {last_error}")
 
 
-def _read_excel(file_bytes: bytes, extension: str) -> pd.DataFrame:
+def _read_excel(file_bytes: bytes, extension: str, *, as_text: bool = True) -> pd.DataFrame:
     engine = "xlrd" if extension == ".xls" else "openpyxl"
     try:
         return pd.read_excel(
             io.BytesIO(file_bytes),
             sheet_name=0,
             engine=engine,
-            dtype=str,
+            dtype=str if as_text else None,
         )
     except ImportError as exc:
         raise DataLoadError(
@@ -152,18 +177,21 @@ def _read_excel(file_bytes: bytes, extension: str) -> pd.DataFrame:
         ) from exc
 
 
-def read_dataset(file_bytes: bytes, filename: str) -> pd.DataFrame:
-    """Read a CSV/XLSX/XLS upload into a string-typed DataFrame.
-
-    Reading as text preserves identifiers such as leading zeros and lets the
-    cleaning layer perform explicit, auditable numeric and date conversion.
-    """
-    validate_file(filename, len(file_bytes))
+def read_tabular_file(
+    file_bytes: bytes,
+    filename: str,
+    *,
+    max_size_bytes: int = MAX_FILE_SIZE_BYTES,
+    max_rows: int = MAX_ROWS,
+    as_text: bool = True,
+) -> pd.DataFrame:
+    """Validate and parse a CSV/XLSX/XLS upload into a cleaned-header DataFrame."""
+    validate_file(filename, len(file_bytes), max_size_bytes=max_size_bytes)
     extension = Path(filename).suffix.lower()
     if extension == ".csv":
-        frame = _read_csv(file_bytes)
+        frame = _read_csv(file_bytes, as_text=as_text)
     else:
-        frame = _read_excel(file_bytes, extension)
+        frame = _read_excel(file_bytes, extension, as_text=as_text)
 
     if frame is None or frame.empty:
         raise DataLoadError("The dataset contains no rows.")
@@ -172,22 +200,33 @@ def read_dataset(file_bytes: bytes, filename: str) -> pd.DataFrame:
     if frame.empty:
         raise DataLoadError("The dataset contains no usable rows or columns.")
 
-    if len(frame) > MAX_ROWS:
+    if len(frame) > max_rows:
         raise DataLoadError(
-            f"The dataset contains {len(frame):,} rows, above the {MAX_ROWS:,}-row limit. "
+            f"The dataset contains {len(frame):,} rows, above the {max_rows:,}-row limit. "
             "Split the file or aggregate it before uploading."
         )
     if frame.shape[1] > 300:
         raise DataLoadError("The dataset has more than 300 columns, which is beyond the supported limit.")
 
     frame.columns = _dedupe_columns(list(frame.columns))
-    frame = frame.reset_index(drop=True)
-    return frame
+    return frame.reset_index(drop=True)
+
+
+def read_dataset(file_bytes: bytes, filename: str) -> pd.DataFrame:
+    """Read a CSV/XLSX/XLS upload into a string-typed DataFrame.
+
+    Reading as text preserves identifiers such as leading zeros and lets the
+    cleaning layer perform explicit, auditable numeric and date conversion.
+    """
+    return read_tabular_file(file_bytes, filename, as_text=True)
 
 
 def file_signature(file_bytes: bytes, filename: str) -> str:
     digest = hashlib.sha256(file_bytes).hexdigest()
-    return f"{Path(filename).name}:{digest[:20]}:{len(file_bytes)}"
+    suffix = f":{digest[:20]}:{len(file_bytes)}"
+    max_name = max(1, 64 - len(suffix))
+    clean_name = Path(filename).name.replace(":", "_")[:max_name]
+    return f"{clean_name}{suffix}"
 
 
 def _field_exclusions(field_key: str) -> tuple[str, ...]:

@@ -10,7 +10,6 @@ import pandas as pd
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..core.cleaning import Capabilities
 from ..models import CustomerPrediction, Dataset
 from . import datasets, ml
 from .features import build_customer_features
@@ -32,8 +31,7 @@ def monitoring_report(db: Session, model_id: int | None = None, recent_days: int
         raise ml.ModelError("Model has no associated dataset.")
     row = db.get(Dataset, model.dataset_id)
     frame = datasets.load_cleaned(model.dataset_id)
-    stored = json.loads(row.capabilities_json)
-    caps = Capabilities(**{key: stored.get(key, False) for key in Capabilities.__dataclass_fields__ if key != "derived_revenue"})
+    caps = datasets.dataset_capabilities(row)
     features_all, _ = build_customer_features(frame, caps, reference_date=bundle.get("reference_date"))
     X = features_all[bundle["features"]].astype(float)
 

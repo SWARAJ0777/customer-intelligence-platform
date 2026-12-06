@@ -8,56 +8,11 @@ the descriptions to render the mapping screen and data dictionary.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
-
-APP_NAME = "Aperture Customer Intelligence"
-APP_SHORT_NAME = "Aperture"
-APP_TAGLINE = "Customer intelligence, grounded in your data."
-
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DATA_DIR = PROJECT_ROOT / "data"
-ASSETS_DIR = PROJECT_ROOT / "assets"
-DEMO_DATASET_PATH = DATA_DIR / "retail_sales_demo.csv"
 
 MAX_FILE_SIZE_MB = 100
 MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
 MAX_ROWS = 2_000_000
 SUPPORTED_EXTENSIONS = {".csv", ".xlsx", ".xls"}
-
-# Brand palette used by both Streamlit CSS and Plotly figures.
-COLORS = {
-    "ink": "#0F172A",
-    "muted": "#64748B",
-    "faint": "#94A3B8",
-    "canvas": "#F5F7FB",
-    "surface": "#FFFFFF",
-    "line": "#E6EAF2",
-    "accent": "#4F46E5",
-    "accent_dark": "#3730A3",
-    "accent_soft": "#EEF0FF",
-    "teal": "#0E7490",
-    "sky": "#0EA5E9",
-    "green": "#059669",
-    "green_soft": "#ECFDF5",
-    "red": "#DC2626",
-    "red_soft": "#FEF2F2",
-    "amber": "#B45309",
-    "amber_soft": "#FFFBEB",
-}
-
-# A carefully ordered, colour-blind friendly sequence for categorical charts.
-CHART_PALETTE = [
-    "#4F46E5",
-    "#0EA5E9",
-    "#0D9488",
-    "#F59E0B",
-    "#EC4899",
-    "#8B5CF6",
-    "#14B8A6",
-    "#F97316",
-    "#64748B",
-    "#22C55E",
-]
 
 
 @dataclass(frozen=True)
@@ -266,25 +221,3 @@ FIELDS: tuple[FieldSpec, ...] = (
 FIELD_BY_KEY = {field.key: field for field in FIELDS}
 FIELD_LABELS = {field.key: field.label for field in FIELDS}
 FIELD_KEYS = tuple(field.key for field in FIELDS)
-NUMERIC_FIELDS = tuple(field.key for field in FIELDS if field.kind == "number")
-DIMENSION_FIELDS = ("product", "category", "region", "customer")
-
-CURRENCIES: dict[str, str] = {
-    "USD ($)": "$",
-    "EUR (€)": "€",
-    "GBP (£)": "£",
-    "INR (₹)": "₹",
-    "JPY (¥)": "¥",
-    "AUD (A$)": "A$",
-    "CAD (C$)": "C$",
-    "AED (د.إ)": "AED ",
-    "SGD (S$)": "S$",
-}
-
-DEFAULT_CURRENCY = "USD ($)"
-
-GRANULARITY_OPTIONS = {"Daily": "D", "Monthly": "M", "Yearly": "Y"}
-
-# Number formatting for tables and charts.
-MAX_TABLE_ROWS = 5_000
-EXCEL_DATA_SHEET_ROW_LIMIT = 50_000

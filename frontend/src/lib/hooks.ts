@@ -7,6 +7,8 @@ export function useFetch<T = any>(path: string | null, params?: Record<string, a
   const [error, setError] = useState<string | null>(null);
   const key = JSON.stringify(params ?? {});
   const mounted = useRef(true);
+  const requestSeq = useRef(0);
+  const prevPath = useRef<string | null>(path);
 
   useEffect(() => {
     mounted.current = true;
@@ -14,30 +16,35 @@ export function useFetch<T = any>(path: string | null, params?: Record<string, a
   }, []);
 
   const reload = useCallback(async () => {
-    if (!path) return;
+    const seq = ++requestSeq.current;
+    if (!path) {
+      if (mounted.current) {
+        setData(null);
+        setError(null);
+        setLoading(false);
+      }
+      return;
+    }
     setLoading(true);
     setError(null);
+    if (prevPath.current !== path) {
+      setData(null);
+      prevPath.current = path;
+    }
     try {
       const result = await api.get<T>(path, JSON.parse(key));
-      if (mounted.current) setData(result);
+      if (mounted.current && seq === requestSeq.current) setData(result);
     } catch (err: any) {
-      if (mounted.current) setError(api.message(err));
+      if (mounted.current && seq === requestSeq.current) {
+        setData(null);
+        setError(api.message(err));
+      }
     } finally {
-      if (mounted.current) setLoading(false);
+      if (mounted.current && seq === requestSeq.current) setLoading(false);
     }
   }, [path, key]);
 
   useEffect(() => { void reload(); }, [reload]);
 
   return { data, loading, error, reload, setData };
-}
-
-export function usePolling(path: string | null, intervalMs = 1500, enabled = true) {
-  const result = useFetch<any>(path);
-  useEffect(() => {
-    if (!path || !enabled) return;
-    const timer = window.setInterval(() => void result.reload(), intervalMs);
-    return () => window.clearInterval(timer);
-  }, [path, intervalMs, enabled, result.reload]);
-  return result;
 }

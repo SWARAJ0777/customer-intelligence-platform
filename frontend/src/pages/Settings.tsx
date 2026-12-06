@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { Save, Server, Shield } from 'lucide-react';
+import { Save, Shield } from 'lucide-react';
 import { api } from '../lib/api';
 import { useFetch } from '../lib/hooks';
 import { Badge, Card, DataTable, ErrorState, Loading, useToast } from '../components/ui';
-import { number } from '../lib/format';
 
 export default function SettingsPage() {
   const toast = useToast();
@@ -23,6 +22,7 @@ export default function SettingsPage() {
         if (value !== settings.data?.[key]) await api.put(`/settings/${key}`, { value });
       }
       toast.notify('Settings saved. Recalculate dashboards to see updated assumptions.', 'success');
+      setDraft(null);
       settings.reload();
     } catch (error: any) { toast.notify(api.message(error), 'error'); }
     finally { setBusy(false); }

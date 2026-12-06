@@ -154,11 +154,7 @@ async def upload_dataset(file: UploadFile = File(...), name: str | None = Form(N
                          db: Session = Depends(get_db),
                          user: User | None = Depends(current_user)) -> dict[str, Any]:
     payload = await file.read()
-    result = datasets.save_upload(db, payload, file.filename or "dataset.csv", name)
-    row = db.get(datasets.Dataset, result["id"])
-    row.owner_id = _owner(user)
-    db.commit()
-    return result
+    return datasets.save_upload(db, payload, file.filename or "dataset.csv", name, owner_id=_owner(user))
 
 
 @router.post("/datasets/demo/import")

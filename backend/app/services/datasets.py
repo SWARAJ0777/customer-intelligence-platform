@@ -15,8 +15,8 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..core import analytics as core_analytics
-from ..core.cleaning import CleaningError, clean_dataset
-from ..core.config import FIELD_LABELS, FIELD_KEYS, MAX_FILE_SIZE_BYTES
+from ..core.cleaning import Capabilities, CleaningError, clean_dataset
+from ..core.config import MAX_FILE_SIZE_BYTES
 from ..core.data_loader import (
     ColumnMappingError,
     DataLoadError,
@@ -57,6 +57,18 @@ def _dataset_dict(row: Dataset) -> dict[str, Any]:
     }
 
 
+def dataset_capabilities(row: Dataset) -> Capabilities:
+    """Deserialize stored dataset capabilities into a Capabilities instance."""
+    stored = json.loads(row.capabilities_json)
+    return Capabilities(
+        **{
+            key: stored.get(key, False)
+            for key in Capabilities.__dataclass_fields__
+            if key != "derived_revenue"
+        }
+    )
+
+
 def get_dataset(db: Session, dataset_id: int) -> Dataset:
     row = db.get(Dataset, dataset_id)
     if row is None:
@@ -80,7 +92,14 @@ def require_active_dataset(db: Session) -> Dataset:
     return row
 
 
-def save_upload(db: Session, file_bytes: bytes, filename: str, name: str | None = None) -> dict[str, Any]:
+def save_upload(
+    db: Session,
+    file_bytes: bytes,
+    filename: str,
+    name: str | None = None,
+    *,
+    owner_id: int | None = None,
+) -> dict[str, Any]:
     """Persist an upload safely and auto-detect a column mapping."""
     if len(file_bytes) > MAX_FILE_SIZE_BYTES:
         raise DataLoadError(
@@ -91,7 +110,9 @@ def save_upload(db: Session, file_bytes: bytes, filename: str, name: str | None 
     signature = file_signature(file_bytes, filename)
     existing = db.scalar(select(Dataset).where(Dataset.sha256 == signature))
     if existing is not None:
-        return _dataset_dict(existing)
+        result = _dataset_dict(existing)
+        result["already_exists"] = True
+        return result
 
     stored_name = f"{signature.split(':')[1]}_{safe_filename(filename)}"
     path = settings.upload_dir / stored_name
@@ -126,12 +147,15 @@ def save_upload(db: Session, file_bytes: bytes, filename: str, name: str | None 
         profile_json=json.dumps(jsonable(profile)),
         status="uploaded",
         is_active=False,
+        owner_id=owner_id,
     )
     db.add(row)
     db.commit()
     db.refresh(row)
     logger.info("Stored dataset %s with %s rows", row.id, row.row_count)
-    return _dataset_dict(row)
+    result = _dataset_dict(row)
+    result["already_exists"] = False
+    return result
 
 
 def import_demo_dataset(db: Session) -> dict[str, Any]:
@@ -316,10 +340,8 @@ def dataset_quality(dataset_id: int, db: Session) -> dict[str, Any]:
 
 def filter_options(dataset_id: int, db: Session) -> dict[str, Any]:
     frame = load_cleaned(dataset_id)
-    caps = json.loads(get_dataset(db, dataset_id).capabilities_json)
-    from ..core.cleaning import Capabilities
-
-    caps_obj = Capabilities(**{key: caps.get(key, False) for key in Capabilities.__dataclass_fields__ if key != "derived_revenue"}) if caps else None
+    row = get_dataset(db, dataset_id)
+    caps_obj = dataset_capabilities(row) if row.capabilities_json != "{}" else None
     options = core_analytics.filter_options(frame, caps_obj) if caps_obj else {}
     options["customers"] = options.get("customers", [])[:1000]
     options["products"] = options.get("products", [])[:1000]

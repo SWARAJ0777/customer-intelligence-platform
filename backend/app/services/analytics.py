@@ -15,23 +15,20 @@ import pandas as pd
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..core import analytics as core_analytics
 from ..core.cleaning import Capabilities
 from ..models import CustomerPrediction, Dataset, ModelVersion, SegmentLabel
 from . import datasets, ml
 from .features import build_customer_features
+from .system import get_setting
 from .utils import dataframe_records, jsonable, safe_float
-
-
-def _caps(row: Dataset) -> Capabilities:
-    stored = json.loads(row.capabilities_json)
-    return Capabilities(**{key: stored.get(key, False) for key in Capabilities.__dataclass_fields__ if key != "derived_revenue"})
 
 
 def _context(db: Session) -> tuple[Dataset, pd.DataFrame, Capabilities, ModelVersion | None, dict[int, str]]:
     dataset = datasets.require_active_dataset(db)
     frame = datasets.load_cleaned(dataset.id)
-    caps = _caps(dataset)
+    caps = datasets.dataset_capabilities(dataset)
     model = ml.get_active_model(db)
     labels: dict[int, str] = {}
     if model is not None:
@@ -156,7 +153,11 @@ def dashboard(db: Session, filters: dict[str, Any]) -> dict[str, Any]:
         "repeat_customer_rate": float((customers["frequency"] > 1).mean()) if "frequency" in customers else None,
         "transactions": int(len(frame)),
         "orders": orders,
-        "currency": json.loads(dataset.profile_json).get("currency", "$"),
+        "currency": (
+            get_setting(db, "currency_symbol", None)
+            or json.loads(dataset.profile_json).get("currency")
+            or settings.default_currency
+        ),
     }
 
     by_segment = []

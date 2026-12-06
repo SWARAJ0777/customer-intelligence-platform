@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart,
   ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -42,9 +43,9 @@ export default function Overview() {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
         <KpiCard label="Total customers" value={number(kpis.total_customers)} icon={Users} />
         <KpiCard label="Customer segments" value={number(kpis.total_segments)} icon={Layers3} tone="teal" />
-        <KpiCard label="Total revenue" value={money(kpis.total_revenue)} icon={DollarSign} />
-        <KpiCard label="Avg customer value" value={money(kpis.avg_customer_value)} icon={Activity} tone="teal" />
-        <KpiCard label="Avg order value" value={money(kpis.average_order_value)} icon={DollarSign} />
+        <KpiCard label="Total revenue" value={money(kpis.total_revenue, kpis.currency)} icon={DollarSign} />
+        <KpiCard label="Avg customer value" value={money(kpis.avg_customer_value, kpis.currency)} icon={Activity} tone="teal" />
+        <KpiCard label="Avg order value" value={money(kpis.average_order_value, kpis.currency)} icon={DollarSign} />
         <KpiCard label="Repeat customers" value={percent(kpis.repeat_customer_rate)} icon={Repeat2} tone="amber" />
       </div>
 
@@ -106,7 +107,7 @@ export default function Overview() {
         </Card>
       </div>
 
-      <Card title="Insights preview" subtitle="Rule-based findings from the current selection" actions={<a className="text-xs font-medium text-brand-600" href="/insights">View all →</a>}>
+      <Card title="Insights preview" subtitle="Rule-based findings from the current selection" actions={<Link className="text-xs font-medium text-brand-600 hover:underline" to="/insights">View all →</Link>}>
         {insights.loading ? <Loading rows={3} /> : (
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {(insights.data?.insights || []).slice(0, 6).map((item: any) => (

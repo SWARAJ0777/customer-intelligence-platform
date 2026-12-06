@@ -1,5 +1,4 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api } from './api';
 import { useFetch } from './hooks';
 
 export interface Filters {
@@ -96,8 +95,4 @@ export function applyFiltersToUrl(query: Record<string, any>): string {
   Object.entries(query).forEach(([key, value]) => params.set(key, String(value)));
   const text = params.toString();
   return text ? `?${text}` : '';
-}
-
-export async function uploadAndPrepare(file: File): Promise<any> {
-  return api.upload('/datasets/upload', file);
 }

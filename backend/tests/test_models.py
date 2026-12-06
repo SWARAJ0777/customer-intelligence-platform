@@ -82,6 +82,23 @@ def test_bulk_assignment_handles_valid_and_invalid_rows(client, trained_model):
     assert download.status_code == 200
     assert "segment" in download.text.splitlines()[0]
 
+    semi_csv = buffer.getvalue().replace(",", ";").encode("utf-8")
+    semi_resp = client.post(
+        "/api/assignment/bulk",
+        files={"file": ("batch_semi.csv", semi_csv, "text/csv")},
+        data={"model_id": str(trained_model["id"])},
+    )
+    assert semi_resp.status_code == 200, semi_resp.text
+    assert semi_resp.json()["valid_rows"] == 3
+
+    bad_ext = client.post(
+        "/api/assignment/bulk",
+        files={"file": ("batch.txt", b"hello", "text/plain")},
+        data={"model_id": str(trained_model["id"])},
+    )
+    assert bad_ext.status_code == 400
+    assert "unsupported" in bad_ext.json()["detail"].lower()
+
 
 def test_custom_segment_labels_can_be_updated(client, trained_model):
     profiles = client.get(f"/api/models/{trained_model['id']}/profiles").json()["profiles"]

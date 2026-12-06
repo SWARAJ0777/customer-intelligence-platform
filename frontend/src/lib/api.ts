@@ -13,6 +13,11 @@ client.interceptors.request.use((config) => {
   return config;
 });
 
+export interface UploadOptions {
+  extra?: Record<string, string>;
+  onProgress?: (percent: number) => void;
+}
+
 export const api = {
   get: <T = any>(path: string, params?: Record<string, any>): Promise<T> =>
     client.get(pathOf(path), { params }).then((response) => response.data),
@@ -22,22 +27,58 @@ export const api = {
     client.put(pathOf(path), body).then((response) => response.data),
   delete: <T = any>(path: string): Promise<T> =>
     client.delete(pathOf(path)).then((response) => response.data),
-  upload: <T = any>(path: string, file: File, extra?: Record<string, string>): Promise<T> => {
+  upload: <T = any>(
+    path: string,
+    file: File,
+    options?: Record<string, string> | UploadOptions,
+  ): Promise<T> => {
+    const opts: UploadOptions =
+      options && ('extra' in options || 'onProgress' in options)
+        ? (options as UploadOptions)
+        : { extra: options as Record<string, string> | undefined };
     const form = new FormData();
     form.append('file', file);
-    Object.entries(extra || {}).forEach(([key, value]) => form.append(key, value));
-    return client.post(pathOf(path), form, { headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data);
+    Object.entries(opts.extra || {}).forEach(([key, value]) => form.append(key, value));
+    // Omit manual Content-Type so the browser sets multipart/form-data with the FormData boundary.
+    return client
+      .post(pathOf(path), form, {
+        onUploadProgress: (event) => {
+          if (!opts.onProgress || !event.total) return;
+          opts.onProgress(Math.min(100, Math.round((event.loaded * 100) / event.total)));
+        },
+      })
+      .then((r) => r.data);
   },
-  message: (error: any): string =>
-    error?.response?.data?.detail || error?.message || 'Something went wrong. Please try again.',
+  message: (error: any): string => {
+    const detail = error?.response?.data?.detail;
+    if (typeof detail === 'string' && detail.trim()) return detail;
+    if (Array.isArray(detail) && detail.length > 0) {
+      const parts = detail
+        .map((item: any) => (typeof item === 'string' ? item : item?.msg))
+        .filter((msg: any): msg is string => typeof msg === 'string' && msg.trim().length > 0);
+      if (parts.length > 0) return parts.join('; ');
+    }
+    if (error?.code === 'ECONNABORTED') {
+      return 'Request timed out. Check your connection or try a smaller file.';
+    }
+    if (typeof error?.message === 'string' && error.message.trim()) return error.message;
+    return 'Something went wrong. Please try again.';
+  },
 };
 
 export async function downloadFile(path: string, filename: string): Promise<void> {
   const token = localStorage.getItem('aperture_token');
-  const response = await fetch(`/api${path}`, {
+  const response = await fetch(`/api${apiPath(path)}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
-  if (!response.ok) throw new Error(`Download failed (${response.status}).`);
+  if (!response.ok) {
+    let detail = `Download failed (${response.status}).`;
+    try {
+      const payload = await response.json();
+      if (typeof payload?.detail === 'string' && payload.detail.trim()) detail = payload.detail;
+    } catch { /* ignore non-JSON error body */ }
+    throw new Error(detail);
+  }
   const blob = await response.blob();
   const url = window.URL.createObjectURL(blob);
   const link = document.createElement('a');

@@ -1,12 +1,12 @@
-import React, { createContext, useContext, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ChevronLeft, ChevronRight, Info, Search, X } from 'lucide-react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ChevronLeft, ChevronRight, FileSpreadsheet, Info, Search, UploadCloud, X } from 'lucide-react';
 
 export function Card({ title, subtitle, actions, children, className = '', bodyClass = '' }: {
   title?: React.ReactNode; subtitle?: React.ReactNode; actions?: React.ReactNode;
   children: React.ReactNode; className?: string; bodyClass?: string;
 }) {
   return (
-    <section className={`card animate-fade ${className}`}>
+    <section className={`card min-w-0 animate-fade ${className}`}>
       {(title || actions) && (
         <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-5 py-4">
           <div>
@@ -31,7 +31,7 @@ export function KpiCard({ label, value, hint, icon: Icon, tone = 'brand' }: {
     slate: 'bg-slate-100 text-slate-600',
   };
   return (
-    <div className="card animate-fade p-5">
+    <div className="card min-w-0 animate-fade p-5">
       <div className="flex items-start justify-between gap-2">
         <span className="text-xs font-medium text-muted">{label}</span>
         {Icon && <span className={`rounded-lg p-2 ${tones[tone]}`}><Icon size={16} /></span>}
@@ -97,6 +97,10 @@ export function DataTable({ columns, rows, pageSize = 10, searchKeys = [], empty
   const [page, setPage] = useState(0);
   const [sort, setSort] = useState<{ key: string; asc: boolean } | null>(null);
 
+  useEffect(() => {
+    setPage(0);
+  }, [rows]);
+
   const filtered = useMemo(() => {
     let result = rows || [];
     if (search && searchKeys.length) {
@@ -124,8 +128,8 @@ export function DataTable({ columns, rows, pageSize = 10, searchKeys = [], empty
   return (
     <div>
       {searchKeys.length > 0 && (
-        <div className="mb-3 flex items-center gap-2">
-          <div className="relative max-w-xs flex-1">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="relative min-w-[200px] max-w-xs flex-1">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input className="input pl-9" placeholder="Search…" value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} />
           </div>
@@ -226,6 +230,183 @@ export function Progress({ value, label }: { value: number; label?: string }) {
       <div className="h-2 overflow-hidden rounded-full bg-slate-100">
         <div className="h-full rounded-full bg-brand-600 transition-all duration-300" style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
       </div>
+    </div>
+  );
+}
+
+function formatFileSize(bytes: number): string {
+  if (!bytes) return '0 bytes';
+  if (bytes >= 1048576) return `${(bytes / 1048576).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${bytes} bytes`;
+}
+
+export function FileDropzone({
+  file,
+  onFileChange,
+  accept = ['.csv', '.xlsx', '.xls'],
+  maxSizeMb = 100,
+  title = 'Choose or drop a file',
+  hint,
+  disabled = false,
+  progress = null,
+  error,
+}: {
+  file: File | null;
+  onFileChange: (file: File | null) => void;
+  accept?: string[];
+  maxSizeMb?: number;
+  title?: string;
+  hint?: string;
+  disabled?: boolean;
+  progress?: number | null;
+  error?: string | null;
+}) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!file && inputRef.current) {
+      inputRef.current.value = '';
+    }
+  }, [file]);
+
+  const validateAndSet = (candidate: File | null) => {
+    if (!candidate) {
+      setValidationError(null);
+      onFileChange(null);
+      return;
+    }
+    const lowerName = candidate.name.toLowerCase();
+    const validExt = accept.some((ext) => lowerName.endsWith(ext.toLowerCase()));
+    if (!validExt) {
+      setValidationError(`Unsupported file type. Choose ${accept.join(', ').toUpperCase().replace(/\./g, '')}.`);
+      if (inputRef.current) inputRef.current.value = '';
+      onFileChange(null);
+      return;
+    }
+    if (candidate.size <= 0) {
+      setValidationError('The selected file is empty (0 bytes).');
+      if (inputRef.current) inputRef.current.value = '';
+      onFileChange(null);
+      return;
+    }
+    if (candidate.size > maxSizeMb * 1024 * 1024) {
+      setValidationError(`File is ${formatFileSize(candidate.size)}. Maximum allowed size is ${maxSizeMb} MB.`);
+      if (inputRef.current) inputRef.current.value = '';
+      onFileChange(null);
+      return;
+    }
+    setValidationError(null);
+    onFileChange(candidate);
+  };
+
+  const clearSelection = (event?: React.MouseEvent) => {
+    event?.stopPropagation();
+    setValidationError(null);
+    if (inputRef.current) inputRef.current.value = '';
+    onFileChange(null);
+  };
+
+  const shownError = validationError || error;
+
+  return (
+    <div>
+      <div
+        role="button"
+        tabIndex={disabled ? -1 : 0}
+        aria-label={title}
+        aria-disabled={disabled}
+        onClick={() => !disabled && inputRef.current?.click()}
+        onKeyDown={(event) => {
+          if (!disabled && (event.key === 'Enter' || event.key === ' ')) {
+            event.preventDefault();
+            inputRef.current?.click();
+          }
+        }}
+        onDragEnter={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!disabled) setDragging(true);
+        }}
+        onDragOver={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!disabled) setDragging(true);
+        }}
+        onDragLeave={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          setDragging(false);
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          setDragging(false);
+          if (!disabled) validateAndSet(event.dataTransfer.files?.[0] || null);
+        }}
+        className={`rounded-lg border-2 border-dashed p-5 text-center transition ${
+          disabled ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
+        } ${
+          dragging
+            ? 'border-brand-500 bg-brand-50/70'
+            : shownError
+              ? 'border-red-300 bg-red-50/40'
+              : 'border-line bg-slate-50/70 hover:border-brand-300 hover:bg-slate-50'
+        }`}
+      >
+        <input
+          ref={inputRef}
+          type="file"
+          accept={accept.join(',')}
+          disabled={disabled}
+          className="sr-only"
+          onChange={(event) => validateAndSet(event.target.files?.[0] || null)}
+        />
+        <UploadCloud size={26} className={`mx-auto ${dragging ? 'text-brand-600' : 'text-brand-500'}`} />
+        <p className="mt-2 text-sm font-medium text-ink">{dragging ? 'Drop file here' : title}</p>
+        {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
+        <span className="btn-secondary mt-3 px-3 py-1.5 text-xs">Browse files</span>
+
+        {file && (
+          <div
+            className="mt-4 flex items-center justify-between gap-2 rounded-lg border border-brand-100 bg-white px-3 py-2 text-left"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <FileSpreadsheet size={15} className="shrink-0 text-brand-600" />
+              <div className="min-w-0">
+                <div className="truncate text-xs font-medium text-ink">{file.name}</div>
+                <div className="text-[11px] text-muted">{formatFileSize(file.size)}</div>
+              </div>
+            </div>
+            {!disabled && (
+              <button
+                type="button"
+                className="rounded p-1 text-muted hover:bg-slate-100 hover:text-ink"
+                onClick={clearSelection}
+                aria-label="Remove selected file"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {progress !== null && (
+        <div className="mt-3">
+          <Progress value={progress} label={progress >= 100 ? 'Processing file on server…' : 'Uploading file…'} />
+        </div>
+      )}
+
+      {shownError && (
+        <div role="alert" className="mt-3 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-700">
+          <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+          <span>{shownError}</span>
+        </div>
+      )}
     </div>
   );
 }

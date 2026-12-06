@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Boxes, Play, RotateCw, Save } from 'lucide-react';
+import { Play, RotateCw, Save } from 'lucide-react';
 import { ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis } from 'recharts';
 import { api } from '../lib/api';
 import { useFetch } from '../lib/hooks';
@@ -13,7 +13,7 @@ export default function Segmentation() {
   const models = useFetch<any[]>('/models');
   const active = useFetch<any>('/models/active');
   const features = useFetch<any>('/analytics/features');
-  const [selected, setSelected] = useState<number[]>([]);
+  const [selected, setSelected] = useState<string[]>([]);
   const [algorithms, setAlgorithms] = useState<string[]>(['kmeans', 'minibatch_kmeans', 'agglomerative']);
   const [kMin, setKMin] = useState(2);
   const [kMax, setKMax] = useState(8);
@@ -73,16 +73,21 @@ export default function Segmentation() {
     finally { setConfirmActivate(null); }
   };
 
-  const rename = async (clusterId: number) => {
-    if (!profileModelId || !editing[clusterId]) return;
-    try {
-      await api.put(`/models/${profileModelId}/labels/${clusterId}`, { label: editing[clusterId] });
-      toast.notify('Business label updated. Model assignments are unchanged.', 'success');
-    } catch (error: any) { toast.notify(api.message(error), 'error'); }
-  };
-
   const viewId = profileModelId || active.data?.id || null;
   const profiles = useFetch<any>(viewId ? `/models/${viewId}/profiles` : null);
+
+  useEffect(() => {
+    setEditing({});
+  }, [viewId]);
+
+  const rename = async (clusterId: number) => {
+    if (!viewId || !editing[clusterId]?.trim()) return;
+    try {
+      await api.put(`/models/${viewId}/labels/${clusterId}`, { label: editing[clusterId].trim() });
+      toast.notify('Business label updated. Model assignments are unchanged.', 'success');
+      void profiles.reload();
+    } catch (error: any) { toast.notify(api.message(error), 'error'); }
+  };
 
   if (models.loading || features.loading) return <Loading rows={6} />;
   if (models.error) return <ErrorState message={models.error} retry={models.reload} />;

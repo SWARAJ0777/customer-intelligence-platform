@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Cpu, History, RotateCw, ShieldCheck } from 'lucide-react';
+import { History, RotateCw, ShieldCheck } from 'lucide-react';
 import { api } from '../lib/api';
 import { useFetch } from '../lib/hooks';
 import { Badge, Card, ConfirmDialog, DataTable, EmptyState, ErrorState, Loading, useToast } from '../components/ui';
@@ -23,8 +23,9 @@ export default function Models() {
     finally { setConfirm(null); }
   };
 
-  if (models.loading) return <Loading rows={6} />;
+  if (models.loading || active.loading) return <Loading rows={6} />;
   if (models.error) return <ErrorState message={models.error} retry={models.reload} />;
+  if (active.error) return <ErrorState message={active.error} retry={active.reload} />;
   const current = active.data;
 
   return (

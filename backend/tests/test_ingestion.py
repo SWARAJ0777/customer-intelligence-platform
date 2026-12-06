@@ -87,3 +87,44 @@ def test_dashboard_respects_region_filter(client):
     payload = response.json()
     assert payload["kpis"]["total_customers"] > 0
     assert payload["kpis"]["total_customers"] < 36
+
+
+def test_upload_supports_semicolon_csv_long_names_and_utf8_boundary(client):
+    from app.core.data_loader import file_signature
+
+    long_name = "very_long_retail_export_filename_exceeding_sixty_four_characters.csv"
+    sig = file_signature(b"a;b\n1;2\n", long_name)
+    assert len(sig) <= 64
+
+    # Place multi-byte UTF-8 text straddling the 131,072-byte sniffing boundary.
+    prefix_row = "INV1;SKU1;Café Mug;2;2024-05-01;10.0;CUST1;France\n".encode("utf-8")
+    repeat_count = (131_072 // len(prefix_row)) + 5
+    csv_bytes = (
+        "InvoiceNo;StockCode;Description;Quantity;InvoiceDate;UnitPrice;CustomerID;Country\n".encode("utf-8")
+        + prefix_row * repeat_count
+    )
+
+    upload = client.post(
+        "/api/datasets/upload",
+        files={"file": (long_name, csv_bytes, "text/csv")},
+    )
+    assert upload.status_code == 200, upload.text
+    first = upload.json()
+    assert first["already_exists"] is False
+    assert first["row_count"] == repeat_count
+    assert "Café Mug" in str(first["profile"]["raw_preview"][0])
+
+    duplicate = client.post(
+        "/api/datasets/upload",
+        files={"file": (long_name, csv_bytes, "text/csv")},
+    )
+    assert duplicate.status_code == 200
+    assert duplicate.json()["id"] == first["id"]
+    assert duplicate.json()["already_exists"] is True
+
+    empty_resp = client.post(
+        "/api/datasets/upload",
+        files={"file": ("empty.csv", b"", "text/csv")},
+    )
+    assert empty_resp.status_code == 400
+    assert "empty" in empty_resp.json()["detail"].lower()

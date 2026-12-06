@@ -24,17 +24,21 @@ export default function FilterBar() {
   const { draft, setDraft, apply, reset, activeCount, options } = useFilters();
 
   useEffect(() => {
-    // Initialise date range from the dataset's observed period once options load.
-    if (!draft.date_start && options.date_min && !activeCount) {
-      setDraft({ ...draft, date_start: String(options.date_min).slice(0, 10), date_end: String(options.date_max).slice(0, 10) });
+    // Sync date range to the active dataset's observed period when no filters are applied.
+    if (options.date_min && !activeCount) {
+      setDraft({
+        ...draft,
+        date_start: String(options.date_min).slice(0, 10),
+        date_end: String(options.date_max).slice(0, 10),
+      });
     }
-  }, [options.date_min, options.date_max]);
+  }, [options.date_min, options.date_max, activeCount]);
 
   const set = (key: keyof typeof draft, value: any) => setDraft({ ...draft, [key]: value });
 
   return (
     <div className="card mb-5 p-4">
-      <div className="mb-3 flex items-center justify-between">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-semibold text-ink"><Filter size={16} className="text-brand-600" /> Dashboard filters</div>
         <div className="flex items-center gap-2">
           <span className="chip">{activeCount} active</span>

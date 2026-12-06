@@ -29,7 +29,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import settings
-from ..core.cleaning import Capabilities
 from ..models import CustomerPrediction, Dataset, ModelVersion, SegmentLabel
 from . import datasets, features as feature_service, segments
 from .features import DEFAULT_FEATURES, available_features, build_customer_features
@@ -46,11 +45,6 @@ class ModelError(RuntimeError):
 def _progress(callback: Callable[[int, str], None] | None, pct: int, message: str) -> None:
     if callback:
         callback(pct, message)
-
-
-def _caps(row: Dataset) -> Capabilities:
-    stored = json.loads(row.capabilities_json)
-    return Capabilities(**{key: stored.get(key, False) for key in Capabilities.__dataclass_fields__ if key != "derived_revenue"})
 
 
 def _make_estimator(algorithm: str, k: int, seed: int, n: int):
@@ -137,7 +131,7 @@ def train_model(
     if row is None or row.status != "ready":
         raise ModelError("No cleaned dataset is available for training.")
 
-    caps = _caps(row)
+    caps = datasets.dataset_capabilities(row)
     frame = datasets.load_cleaned(row.id)
     reference = params.get("reference_date")
     customer_features, meta = build_customer_features(frame, caps, reference_date=reference)
@@ -370,7 +364,7 @@ def store_predictions(db: Session, model: ModelVersion) -> int:
         raise ModelError("Model has no associated dataset.")
     frame = datasets.load_cleaned(model.dataset_id)
     caps_row = db.get(Dataset, model.dataset_id)
-    caps = _caps(caps_row)
+    caps = datasets.dataset_capabilities(caps_row)
     customer_features, _ = build_customer_features(frame, caps, reference_date=bundle.get("reference_date"))
     features_list = bundle["features"]
     X = customer_features[features_list].astype(float)
@@ -436,7 +430,7 @@ def model_profiles(db: Session, model_id: int | None = None) -> dict[str, Any]:
     if model.dataset_id is None:
         raise ModelError("Model has no dataset.")
     frame = datasets.load_cleaned(model.dataset_id)
-    caps = _caps(db.get(Dataset, model.dataset_id))
+    caps = datasets.dataset_capabilities(db.get(Dataset, model.dataset_id))
     X, _ = build_customer_features(frame, caps, reference_date=bundle.get("reference_date"))
     estimator = bundle["estimator"]
     scaled = bundle["preprocessor"].transform(X[bundle["features"]].astype(float))

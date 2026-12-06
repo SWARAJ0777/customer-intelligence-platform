@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { Badge, ConfirmDialog, DataTable, EmptyState, ErrorState } from './ui';
+import { Badge, ConfirmDialog, DataTable, EmptyState, ErrorState, FileDropzone } from './ui';
 
 describe('UI primitives', () => {
   it('renders a badge with its label', () => {
@@ -57,5 +57,31 @@ describe('UI primitives', () => {
 
     rerender(<ConfirmDialog open={false} title="Delete model?" message="This cannot be undone." onConfirm={onConfirm} onCancel={onCancel} />);
     expect(screen.queryByText('This cannot be undone.')).toBeNull();
+  });
+
+  it('validates, accepts, and clears files in FileDropzone', () => {
+    const onFileChange = vi.fn();
+    const { container, rerender } = render(
+      <FileDropzone file={null} onFileChange={onFileChange} maxSizeMb={10} />,
+    );
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+
+    const badFile = new File(['hello'], 'notes.txt', { type: 'text/plain' });
+    fireEvent.change(input, { target: { files: [badFile] } });
+    expect(screen.getByRole('alert').textContent).toContain('Unsupported file type');
+    expect(onFileChange).toHaveBeenLastCalledWith(null);
+
+    const emptyFile = new File([], 'empty.csv', { type: 'text/csv' });
+    fireEvent.change(input, { target: { files: [emptyFile] } });
+    expect(screen.getByRole('alert').textContent).toContain('empty');
+
+    const goodFile = new File(['a,b\n1,2\n'], 'sales.csv', { type: 'text/csv' });
+    fireEvent.change(input, { target: { files: [goodFile] } });
+    expect(onFileChange).toHaveBeenLastCalledWith(goodFile);
+
+    rerender(<FileDropzone file={goodFile} onFileChange={onFileChange} maxSizeMb={10} />);
+    expect(screen.getByText('sales.csv')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Remove selected file'));
+    expect(onFileChange).toHaveBeenLastCalledWith(null);
   });
 });

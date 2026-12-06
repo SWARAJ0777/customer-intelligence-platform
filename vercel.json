@@ -8,7 +8,7 @@
       "functions": {
         "app/main.py": {
           "maxDuration": 300,
-          "excludeFiles": "{**/tests/**,**/__pycache__/**,**/*.pyx,**/*.pxd,**/*.pyi,**/mpl-data/sample_data/**}"
+          "excludeFiles": "{**/tests/**,**/test/**,**/__pycache__/**,**/*.pyx,**/*.pxd,**/*.pyi,**/*.c,**/*.cpp,**/*.h,**/*.hpp,**/mpl-data/sample_data/**,**/mpl-data/images/**}"
         }
       }
     },

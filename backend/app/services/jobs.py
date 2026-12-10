@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -38,7 +39,14 @@ def start_job(db: Session, kind: str, payload: dict[str, Any], runner: Callable,
     db.add(row)
     db.commit()
     _cancel_events[job_id] = threading.Event()
-    _executor.submit(_worker, job_id, runner, jsonable(payload))
+    serialised = jsonable(payload)
+    if os.environ.get("VERCEL"):
+        # Serverless functions freeze background threads after returning a response;
+        # execute synchronously so training completes before the invocation ends.
+        _worker(job_id, runner, serialised)
+        db.refresh(row)
+        return {"job_id": job_id, "status": row.status, "kind": kind}
+    _executor.submit(_worker, job_id, runner, serialised)
     return {"job_id": job_id, "status": "queued", "kind": kind}
 
 

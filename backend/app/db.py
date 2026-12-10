@@ -10,10 +10,15 @@ runs without external services. The same ORM models and queries work on both.
 
 from __future__ import annotations
 
+import threading
+
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from .config import settings
+
+_init_lock = threading.Lock()
+_initialized = False
 
 
 def _engine_kwargs() -> dict:
@@ -42,6 +47,8 @@ class Base(DeclarativeBase):
 
 def get_db():
     """FastAPI dependency yielding a scoped database session."""
+    if not _initialized:
+        init_db()
     session = SessionLocal()
     try:
         yield session
@@ -50,10 +57,15 @@ def get_db():
 
 
 def init_db() -> None:
-    # Models are imported here to avoid circular imports at module load time.
-    from . import models  # noqa: F401
+    global _initialized
+    with _init_lock:
+        if _initialized:
+            return
+        # Models are imported here to avoid circular imports at module load time.
+        from . import models  # noqa: F401
 
-    Base.metadata.create_all(engine)
-    from .services.system import seed_defaults
+        Base.metadata.create_all(engine)
+        from .services.system import seed_defaults
 
-    seed_defaults()
+        seed_defaults()
+        _initialized = True

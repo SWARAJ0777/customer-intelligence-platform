@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, Database, Download, FileSpreadsheet, Info, Play, Trash2 } from 'lucide-react';
 import { api, downloadFile } from '../lib/api';
 import { useFilters } from '../lib/filters';
@@ -102,7 +103,12 @@ export default function Datasets() {
         drop_duplicates: dropDuplicates,
         exclude_cancellations: excludeCancellations,
       });
-      toast.notify(`Prepared ${result.row_count.toLocaleString()} valid transactions.`, 'success');
+      toast.notify(
+        result.is_active
+          ? `Prepared ${result.row_count.toLocaleString()} valid transactions and activated dataset.`
+          : `Prepared ${result.row_count.toLocaleString()} valid transactions.`,
+        'success',
+      );
       refresh();
       await detail.reload();
       if (detail.data?.status === 'ready') void preview.reload();
@@ -244,8 +250,16 @@ export default function Datasets() {
               </div>
             )}
             {current.status === 'ready' && (
-              <div className="mb-4 rounded-lg border border-emerald-100 bg-emerald-50 p-3 text-xs text-emerald-700">
-                This dataset is cleaned and ready. Re-running validation recomputes the quality report and customer features.
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-100 bg-emerald-50 p-3 text-xs text-emerald-700">
+                <span>
+                  This dataset is cleaned and {current.is_active ? 'active' : 'ready'}. Re-running validation recomputes the quality report and customer features.
+                </span>
+                {current.is_active && (
+                  <div className="flex flex-wrap gap-2">
+                    <Link className="font-semibold text-emerald-800 underline hover:text-emerald-900" to="/">View Overview →</Link>
+                    <Link className="font-semibold text-emerald-800 underline hover:text-emerald-900" to="/segmentation">Train Model →</Link>
+                  </div>
+                )}
               </div>
             )}
             {!hasRevenueMapping && (

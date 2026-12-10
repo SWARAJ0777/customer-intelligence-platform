@@ -31,7 +31,7 @@ from .utils import dataframe_records, jsonable
 
 logger = logging.getLogger(__name__)
 
-BUNDLED_SAMPLE_CSV = Path(__file__).resolve().parents[1] / "data" / "online_retail_sample.csv"
+BUNDLED_SAMPLE_CSV = Path(__file__).resolve().parents[1] / "assets" / "online_retail_sample.csv"
 
 
 def _resolve_demo_csv() -> tuple[Path, str]:
@@ -304,6 +304,8 @@ def clean_dataset_record(
     row.row_count = len(frame)
     row.column_count = frame.shape[1]
     row.status = "ready"
+    if get_active_dataset(db) is None:
+        row.is_active = True
     db.commit()
     db.refresh(row)
     return _dataset_dict(row)

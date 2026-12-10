@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { Badge, ConfirmDialog, DataTable, EmptyState, ErrorState, FileDropzone } from './ui';
+import { Badge, ConfirmDialog, DataTable, EmptyState, ErrorState, FileDropzone, NoDatasetState } from './ui';
 
 describe('UI primitives', () => {
   it('renders a badge with its label', () => {
@@ -83,5 +84,16 @@ describe('UI primitives', () => {
     expect(screen.getByText('sales.csv')).toBeTruthy();
     fireEvent.click(screen.getByLabelText('Remove selected file'));
     expect(onFileChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it('renders NoDatasetState with UCI load and upload actions', () => {
+    render(
+      <MemoryRouter>
+        <NoDatasetState />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('No active dataset')).toBeTruthy();
+    expect(screen.getByText('Load UCI reference dataset')).toBeTruthy();
+    expect(screen.getByText('Upload dataset')).toBeTruthy();
   });
 });

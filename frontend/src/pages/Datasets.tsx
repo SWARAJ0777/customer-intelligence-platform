@@ -76,7 +76,12 @@ export default function Datasets() {
     setUploadError(null);
     try {
       const result = await api.post('/datasets/demo/import');
-      toast.notify('Genuine UCI Online Retail dataset is registered.', 'success');
+      toast.notify(
+        result.is_active
+          ? 'UCI Online Retail dataset loaded, cleaned, and activated.'
+          : 'UCI Online Retail dataset loaded and cleaned.',
+        'success',
+      );
       refresh();
       if (selectedId === result.id) void detail.reload();
       else setSelectedId(result.id);

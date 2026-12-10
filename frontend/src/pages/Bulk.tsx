@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { Download } from 'lucide-react';
 import { api, downloadFile } from '../lib/api';
+import { useFilters } from '../lib/filters';
 import { useFetch } from '../lib/hooks';
-import { Badge, Card, DataTable, EmptyState, ErrorState, FileDropzone, Loading, useToast } from '../components/ui';
+import { Badge, Card, DataTable, EmptyState, ErrorState, FileDropzone, Loading, NoDatasetState, useToast } from '../components/ui';
 import { number } from '../lib/format';
 
 export default function Bulk() {
   const toast = useToast();
+  const { activeDataset, datasetsLoading, refresh } = useFilters();
   const model = useFetch<any>('/models/active');
-  const features = useFetch<any>('/analytics/features');
+  const features = useFetch<any>(activeDataset ? '/analytics/features' : null);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -45,7 +47,8 @@ export default function Bulk() {
     }
   };
 
-  if (features.loading || model.loading) return <Loading rows={5} />;
+  if (datasetsLoading || model.loading || (activeDataset && features.loading)) return <Loading rows={5} />;
+  if (!activeDataset && !model.data) return <NoDatasetState onImported={refresh} />;
   if (features.error && !model.data) return <ErrorState message={features.error} retry={features.reload} />;
 
   const required = (features.data?.available || []).map((item: any) => item.name);

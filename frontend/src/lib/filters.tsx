@@ -30,6 +30,7 @@ interface FilterContextValue {
   query: Record<string, any>;
   options: any;
   datasets: any[];
+  datasetsLoading: boolean;
   activeDataset: any;
   refresh: () => void;
 }
@@ -39,8 +40,10 @@ const FilterContext = createContext<FilterContextValue | null>(null);
 export function FilterProvider({ children }: { children: React.ReactNode }) {
   const [filters, setFilters] = useState<Filters>(emptyFilters);
   const [draft, setDraft] = useState<Filters>(emptyFilters);
-  const optionsFetch = useFetch<any>('/api/analytics/filters');
   const datasetsFetch = useFetch<any[]>('/api/datasets');
+  const datasets = datasetsFetch.data || [];
+  const activeDataset = datasets.find((item: any) => item.is_active) || null;
+  const optionsFetch = useFetch<any>(activeDataset ? '/api/analytics/filters' : null);
 
   const query = useMemo(() => {
     const result: Record<string, any> = {};
@@ -71,13 +74,10 @@ export function FilterProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('aperture-refresh', refresh);
   }, [refresh]);
 
-  const datasets = datasetsFetch.data || [];
-  const activeDataset = datasets.find((item: any) => item.is_active) || null;
-
   return (
     <FilterContext.Provider value={{
       filters, draft, setDraft, apply, reset, activeCount, query,
-      options: optionsFetch.data || {}, datasets, activeDataset, refresh,
+      options: optionsFetch.data || {}, datasets, datasetsLoading: datasetsFetch.loading, activeDataset, refresh,
     }}>
       {children}
     </FilterContext.Provider>

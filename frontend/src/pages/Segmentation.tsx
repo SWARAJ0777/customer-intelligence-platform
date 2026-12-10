@@ -2,17 +2,19 @@ import { useEffect, useState } from 'react';
 import { Play, RotateCw, Save } from 'lucide-react';
 import { ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis } from 'recharts';
 import { api } from '../lib/api';
+import { useFilters } from '../lib/filters';
 import { useFetch } from '../lib/hooks';
-import { Badge, Card, ConfirmDialog, DataTable, EmptyState, ErrorState, Loading, Progress, useToast } from '../components/ui';
+import { Badge, Card, ConfirmDialog, DataTable, EmptyState, ErrorState, Loading, NoDatasetState, Progress, useToast } from '../components/ui';
 import { money, number, percent } from '../lib/format';
 
 const PALETTE = ['#2563EB', '#0D9488', '#F59E0B', '#8B5CF6', '#EC4899', '#14B8A6', '#F97316', '#64748B', '#22C55E', '#0EA5E9'];
 
 export default function Segmentation() {
   const toast = useToast();
+  const { activeDataset, datasetsLoading, refresh } = useFilters();
   const models = useFetch<any[]>('/models');
   const active = useFetch<any>('/models/active');
-  const features = useFetch<any>('/analytics/features');
+  const features = useFetch<any>(activeDataset ? '/analytics/features' : null);
   const [selected, setSelected] = useState<string[]>([]);
   const [algorithms, setAlgorithms] = useState<string[]>(['kmeans', 'minibatch_kmeans', 'agglomerative']);
   const [kMin, setKMin] = useState(2);
@@ -89,7 +91,8 @@ export default function Segmentation() {
     } catch (error: any) { toast.notify(api.message(error), 'error'); }
   };
 
-  if (models.loading || features.loading) return <Loading rows={6} />;
+  if (datasetsLoading || models.loading || (activeDataset && features.loading)) return <Loading rows={6} />;
+  if (!activeDataset) return <NoDatasetState onImported={refresh} />;
   if (models.error) return <ErrorState message={models.error} retry={models.reload} />;
 
   const candidates = active.data?.metrics?.selection_candidates || [];

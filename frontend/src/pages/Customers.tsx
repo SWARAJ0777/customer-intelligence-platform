@@ -1,6 +1,6 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import FilterBar from '../components/FilterBar';
-import { Card, DataTable, EmptyState, ErrorState, Loading } from '../components/ui';
+import { Card, DataTable, EmptyState, ErrorState, Loading, NoDatasetState } from '../components/ui';
 import { useFetch } from '../lib/hooks';
 import { useFilters } from '../lib/filters';
 import { money, number, percent } from '../lib/format';
@@ -8,11 +8,12 @@ import { money, number, percent } from '../lib/format';
 const chartTooltip = { borderRadius: 10, border: '1px solid #E6EAF2', fontSize: 12 };
 
 export default function Customers() {
-  const { query } = useFilters();
-  const dashboard = useFetch<any>('/analytics/dashboard', query);
-  const customers = useFetch<any>('/analytics/customers', { ...query, limit: 100, sort: 'monetary', order: 'desc' });
+  const { query, activeDataset, datasetsLoading, refresh } = useFilters();
+  const dashboard = useFetch<any>(activeDataset ? '/analytics/dashboard' : null, query);
+  const customers = useFetch<any>(activeDataset ? '/analytics/customers' : null, { ...query, limit: 100, sort: 'monetary', order: 'desc' });
 
-  if (dashboard.loading) return <Loading rows={6} />;
+  if (datasetsLoading || (activeDataset && dashboard.loading)) return <Loading rows={6} />;
+  if (!activeDataset) return <NoDatasetState onImported={refresh} />;
   if (dashboard.error) return <ErrorState message={dashboard.error} retry={dashboard.reload} />;
   if (dashboard.data?.empty) return <><FilterBar /><EmptyState title="No customers match these filters" message={dashboard.data.message} /></>;
 

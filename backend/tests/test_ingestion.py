@@ -128,3 +128,21 @@ def test_upload_supports_semicolon_csv_long_names_and_utf8_boundary(client):
     )
     assert empty_resp.status_code == 400
     assert "empty" in empty_resp.json()["detail"].lower()
+
+
+def test_demo_import_falls_back_to_bundled_uci_sample(client, monkeypatch):
+    from app.services import datasets as ds_service
+
+    # Point _resolve_demo_csv to the bundled sample directly to simulate a clean
+    # deployment (such as Vercel) where data/raw/online_retail_uci.csv is absent.
+    assert ds_service.BUNDLED_SAMPLE_CSV.is_file()
+    monkeypatch.setattr(
+        ds_service,
+        "_resolve_demo_csv",
+        lambda: (ds_service.BUNDLED_SAMPLE_CSV, "UCI Online Retail (12k genuine sample)"),
+    )
+    resp = client.post("/api/datasets/demo/import")
+    assert resp.status_code == 200, resp.text
+    payload = resp.json()
+    assert payload["status"] == "ready"
+    assert payload["row_count"] > 1000

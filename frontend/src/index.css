@@ -15,28 +15,36 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  background: radial-gradient(circle at top right, rgba(37, 99, 235, 0.045), transparent 42%), #f6f8fb;
   font-family: Inter, 'Segoe UI', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
-::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
 ::-webkit-scrollbar-track { background: transparent; }
 
 @layer components {
-  .card { @apply rounded-xl border border-line bg-white shadow-soft; }
+  .card { @apply rounded-xl border border-line/90 bg-white shadow-soft transition-shadow duration-200; }
   .input { @apply w-full rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100 placeholder:text-slate-400; }
   .label { @apply mb-1.5 block text-xs font-medium text-muted; }
-  .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-brand-100 disabled:cursor-not-allowed disabled:opacity-50; }
-  .btn-primary { @apply btn bg-brand-600 text-white hover:bg-brand-700; }
-  .btn-secondary { @apply btn border border-line bg-white text-ink hover:bg-slate-50; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition duration-150 focus:outline-none focus:ring-2 focus:ring-brand-100 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100; }
+  .btn-primary { @apply btn bg-brand-600 text-white shadow-sm shadow-brand-600/20 hover:bg-brand-700; }
+  .btn-secondary { @apply btn border border-line bg-white text-ink hover:border-slate-300 hover:bg-slate-50; }
   .btn-ghost { @apply btn text-muted hover:bg-slate-100 hover:text-ink; }
-  .chip { @apply inline-flex items-center gap-1 rounded-full border border-line bg-slate-50 px-2.5 py-1 text-xs font-medium text-muted; }
-  .table-head { @apply border-b border-line bg-slate-50/80 px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide text-muted; }
+  .chip { @apply inline-flex items-center gap-1 rounded-full border border-line bg-slate-50/90 px-2.5 py-1 text-xs font-medium text-muted; }
+  .table-head { @apply border-b border-line bg-slate-50/90 px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide text-muted; }
   .table-cell { @apply border-b border-line/70 px-4 py-2.5 text-sm text-ink; }
 }
 
-.recharts-default-tooltip { border-radius: 10px !important; border: 1px solid #e6eaf2 !important; box-shadow: 0 6px 24px rgba(16,24,40,.08) !important; }
+.recharts-default-tooltip {
+  border-radius: 10px !important;
+  border: 1px solid #e6eaf2 !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08) !important;
+}
 
 @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.animate-fade { animation: fadeUp .28s ease-out both; }
+.animate-fade { animation: fadeUp .24s ease-out both; }

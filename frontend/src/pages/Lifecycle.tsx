@@ -1,16 +1,17 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import FilterBar from '../components/FilterBar';
-import { Card, EmptyState, ErrorState, Loading } from '../components/ui';
+import { Card, EmptyState, ErrorState, Loading, NoDatasetState } from '../components/ui';
 import { useFetch } from '../lib/hooks';
 import { useFilters } from '../lib/filters';
 import { number, percent } from '../lib/format';
 
 export default function Lifecycle() {
-  const { query } = useFilters();
-  const { data, loading, error, reload } = useFetch<any>('/lifecycle', query);
-  if (loading) return <Loading rows={6} />;
+  const { query, activeDataset, datasetsLoading, refresh } = useFilters();
+  const { data, loading, error, reload } = useFetch<any>(activeDataset ? '/lifecycle' : null, query);
+  if (datasetsLoading || (activeDataset && loading)) return <Loading rows={6} />;
+  if (!activeDataset) return <NoDatasetState onImported={refresh} />;
   if (error) return <ErrorState message={error} retry={reload} />;
-  if (data?.empty) return <><FilterBar /><EmptyState title="No customers match these filters" message={data.message} /></>;
+  if (!data || data.empty) return <><FilterBar /><EmptyState title="No customers match these filters" message={data?.message} /></>;
 
   const summary = data.repeat_summary || {};
   const months = data.cohort_months || [];

@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ChevronLeft, ChevronRight, FileSpreadsheet, Info, Search, UploadCloud, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ChevronLeft, ChevronRight, Database, FileSpreadsheet, Info, Search, UploadCloud, X } from 'lucide-react';
+import { api } from '../lib/api';
 
 export function Card({ title, subtitle, actions, children, className = '', bodyClass = '' }: {
   title?: React.ReactNode; subtitle?: React.ReactNode; actions?: React.ReactNode;
@@ -31,12 +33,12 @@ export function KpiCard({ label, value, hint, icon: Icon, tone = 'brand' }: {
     slate: 'bg-slate-100 text-slate-600',
   };
   return (
-    <div className="card min-w-0 animate-fade p-5">
+    <div className="card min-w-0 animate-fade p-5 hover:shadow-md">
       <div className="flex items-start justify-between gap-2">
         <span className="text-xs font-medium text-muted">{label}</span>
         {Icon && <span className={`rounded-lg p-2 ${tones[tone]}`}><Icon size={16} /></span>}
       </div>
-      <div className="mt-3 text-2xl font-semibold tracking-tight text-ink">{value}</div>
+      <div className="mt-3 text-2xl font-semibold tracking-tight text-ink tabular-nums">{value}</div>
       {hint && <div className="mt-1.5 text-[11px] text-muted">{hint}</div>}
     </div>
   );
@@ -66,11 +68,51 @@ export function Loading({ rows = 4 }: { rows?: number }) {
 
 export function EmptyState({ title = 'Nothing to show', message, action }: { title?: string; message?: string; action?: React.ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-line bg-slate-50/60 px-6 py-10 text-center">
-      <Info size={22} className="mb-3 text-slate-400" />
+    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line bg-slate-50/70 px-6 py-12 text-center">
+      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-white text-slate-400 shadow-soft">
+        <Info size={20} />
+      </div>
       <p className="text-sm font-semibold text-ink">{title}</p>
-      {message && <p className="mt-1 max-w-md text-xs leading-relaxed text-muted">{message}</p>}
-      {action && <div className="mt-4">{action}</div>}
+      {message && <p className="mt-1.5 max-w-md text-xs leading-relaxed text-muted">{message}</p>}
+      {action && <div className="mt-4 flex flex-wrap justify-center gap-2">{action}</div>}
+    </div>
+  );
+}
+
+export function NoDatasetState({ onImported }: { onImported?: () => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+
+  const loadDemo = async () => {
+    setBusy(true);
+    try {
+      await api.post('/datasets/demo/import');
+      toast.notify('UCI Online Retail dataset loaded and activated.', 'success');
+      onImported?.();
+    } catch (err: any) {
+      toast.notify(api.message(err), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="card flex flex-col items-center justify-center px-6 py-14 text-center">
+      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
+        <Database size={24} />
+      </div>
+      <h3 className="text-base font-semibold text-ink">No active dataset</h3>
+      <p className="mt-1.5 max-w-md text-xs leading-relaxed text-muted">
+        Upload a CSV or Excel transaction file, or load the built-in UCI Online Retail dataset to populate dashboards, customer analytics, and segmentation.
+      </p>
+      <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+        <button className="btn-primary" disabled={busy} onClick={loadDemo}>
+          <Database size={15} /> {busy ? 'Loading UCI dataset…' : 'Load UCI reference dataset'}
+        </button>
+        <Link className="btn-secondary" to="/datasets">
+          <UploadCloud size={15} /> Upload dataset
+        </Link>
+      </div>
     </div>
   );
 }
@@ -190,7 +232,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       <div className="fixed right-5 top-5 z-[100] flex w-[min(92vw,360px)] flex-col gap-2" role="status" aria-live="polite">
         {toasts.map((toast) => (
-          <div key={toast.id} className={`animate-fade flex items-start gap-2 rounded-lg border bg-white p-3 text-sm shadow-lg ${
+          <div key={toast.id} className={`animate-fade flex items-start gap-2 rounded-xl border bg-white/95 p-3.5 text-sm shadow-lg backdrop-blur-md ${
             toast.tone === 'error' ? 'border-red-200 text-red-700' : toast.tone === 'success' ? 'border-emerald-200 text-emerald-700' : 'border-line text-ink'}`}>
             {toast.tone === 'success' ? <CheckCircle2 size={17} className="mt-0.5 shrink-0" /> : <Info size={17} className="mt-0.5 shrink-0" />}
             <span className="flex-1">{toast.message}</span>
@@ -210,7 +252,7 @@ export function ConfirmDialog({ open, title, message, confirmLabel = 'Confirm', 
 }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true">
       <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-2xl">
         <h3 className="text-base font-semibold text-ink">{title}</h3>
         <p className="mt-2 text-sm leading-relaxed text-muted">{message}</p>

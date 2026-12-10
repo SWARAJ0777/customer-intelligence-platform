@@ -13,7 +13,7 @@ import pandas as pd
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..config import settings
+from ..config import PROJECT_ROOT, settings
 from ..core import analytics as core_analytics
 from ..core.cleaning import Capabilities, CleaningError, clean_dataset
 from ..core.config import MAX_FILE_SIZE_BYTES
@@ -31,7 +31,23 @@ from .utils import dataframe_records, jsonable
 
 logger = logging.getLogger(__name__)
 
-DEMO_CSV = settings.data_dir / "raw" / "online_retail_uci.csv"
+BUNDLED_SAMPLE_CSV = Path(__file__).resolve().parents[1] / "data" / "online_retail_sample.csv"
+
+
+def _resolve_demo_csv() -> tuple[Path, str]:
+    candidates = (
+        (settings.data_dir / "raw" / "online_retail_uci.csv", "UCI Online Retail (genuine)"),
+        (PROJECT_ROOT / "data" / "raw" / "online_retail_uci.csv", "UCI Online Retail (genuine)"),
+        (settings.data_dir / "raw" / "online_retail_sample.csv", "UCI Online Retail (12k genuine sample)"),
+        (PROJECT_ROOT / "data" / "raw" / "online_retail_sample.csv", "UCI Online Retail (12k genuine sample)"),
+        (BUNDLED_SAMPLE_CSV, "UCI Online Retail (12k genuine sample)"),
+    )
+    for path, label in candidates:
+        if path.is_file():
+            return path, label
+    raise FileNotFoundError(
+        "The UCI demo dataset is missing. Run scripts/download_uci_data.py first."
+    )
 
 
 def safe_filename(name: str) -> str:
@@ -159,24 +175,31 @@ def save_upload(
 
 
 def import_demo_dataset(db: Session) -> dict[str, Any]:
-    """Register the genuine UCI Online Retail CSV shipped in data/raw."""
-    if not DEMO_CSV.exists():
-        raise FileNotFoundError(
-            "The UCI demo dataset is missing. Run scripts/download_uci_data.py first."
-        )
-    signature = file_signature(DEMO_CSV.read_bytes(), DEMO_CSV.name)
+    """Register, clean and activate the genuine UCI Online Retail dataset."""
+    demo_path, display_name = _resolve_demo_csv()
+    raw_bytes = demo_path.read_bytes()
+    signature = file_signature(raw_bytes, demo_path.name)
     existing = db.scalar(select(Dataset).where(Dataset.sha256 == signature))
     if existing is not None:
         if existing.status != "ready":
-            clean_dataset_record(db, existing.id, existing.mapping_json and json.loads(existing.mapping_json))
+            clean_dataset_record(db, existing.id, json.loads(existing.mapping_json) if existing.mapping_json else None)
+            db.refresh(existing)
+        if get_active_dataset(db) is None:
+            return activate_dataset(db, existing.id)
         return _dataset_dict(existing)
-    result = save_upload(db, DEMO_CSV.read_bytes(), DEMO_CSV.name, name="UCI Online Retail (genuine)")
-    profile = json.loads(get_dataset(db, result["id"]).profile_json)
+
+    result = save_upload(db, raw_bytes, demo_path.name, name=display_name)
+    dataset_id = result["id"]
+    row = get_dataset(db, dataset_id)
+    profile = json.loads(row.profile_json)
     profile["source"] = "UCI Machine Learning Repository, dataset 352 (CC BY 4.0)"
-    row = get_dataset(db, result["id"])
     row.profile_json = json.dumps(profile)
     db.commit()
-    return result
+
+    clean_dataset_record(db, dataset_id, json.loads(row.mapping_json) if row.mapping_json else None)
+    if get_active_dataset(db) is None:
+        return activate_dataset(db, dataset_id)
+    return _dataset_dict(get_dataset(db, dataset_id))
 
 
 def load_raw(dataset_id: int, db: Session) -> pd.DataFrame:

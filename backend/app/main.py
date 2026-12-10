@@ -52,7 +52,8 @@ app.include_router(router)
 
 
 @app.exception_handler(LookupError)
-async def not_found_handler(_request: Request, exc: LookupError) -> JSONResponse:
+@app.exception_handler(FileNotFoundError)
+async def not_found_handler(_request: Request, exc: Exception) -> JSONResponse:
     return JSONResponse(status_code=404, content={"detail": str(exc)})
 
 

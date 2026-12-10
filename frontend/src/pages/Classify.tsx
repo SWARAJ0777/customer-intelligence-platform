@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Info, RotateCcw, Search, ShieldAlert, Sparkles } from 'lucide-react';
 import { api } from '../lib/api';
+import { useFilters } from '../lib/filters';
 import { useFetch } from '../lib/hooks';
-import { Badge, Card, EmptyState, ErrorState, Loading, useToast } from '../components/ui';
+import { Badge, Card, EmptyState, ErrorState, Loading, NoDatasetState, useToast } from '../components/ui';
 import { money, number, percent } from '../lib/format';
 
 export default function Classify() {
   const toast = useToast();
-  const features = useFetch<any>('/analytics/features');
+  const { activeDataset, datasetsLoading, refresh } = useFilters();
+  const features = useFetch<any>(activeDataset ? '/analytics/features' : null);
   const model = useFetch<any>('/models/active');
   const [values, setValues] = useState<Record<string, string>>({});
   const [result, setResult] = useState<any>(null);
@@ -47,7 +49,8 @@ export default function Classify() {
 
   const clear = () => { setValues(Object.fromEntries(Object.keys(values).map((key) => [key, '']))); setResult(null); setError(''); };
 
-  if (features.loading) return <Loading rows={5} />;
+  if (datasetsLoading || (activeDataset && features.loading)) return <Loading rows={5} />;
+  if (!activeDataset) return <NoDatasetState onImported={refresh} />;
   if (features.error) return <ErrorState message={features.error} retry={features.reload} />;
 
   const prediction = result?.prediction;

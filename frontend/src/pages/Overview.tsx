@@ -5,7 +5,7 @@ import {
 } from 'recharts';
 import { Activity, DollarSign, Layers3, Repeat2, Users } from 'lucide-react';
 import FilterBar from '../components/FilterBar';
-import { Card, EmptyState, ErrorState, KpiCard, Loading, Badge } from '../components/ui';
+import { Card, EmptyState, ErrorState, KpiCard, Loading, Badge, NoDatasetState } from '../components/ui';
 import { useFetch } from '../lib/hooks';
 import { useFilters } from '../lib/filters';
 import { money, number, percent, shortDate } from '../lib/format';
@@ -14,11 +14,12 @@ const PALETTE = ['#2563EB', '#0D9488', '#F59E0B', '#8B5CF6', '#EC4899', '#14B8A6
 const tooltip = { borderRadius: 10, border: '1px solid #E6EAF2', fontSize: 12 };
 
 export default function Overview() {
-  const { query, activeDataset } = useFilters();
-  const { data, loading, error, reload } = useFetch<any>('/analytics/dashboard', query);
-  const insights = useFetch<any>('/insights', query);
+  const { query, activeDataset, datasetsLoading, refresh } = useFilters();
+  const { data, loading, error, reload } = useFetch<any>(activeDataset ? '/analytics/dashboard' : null, query);
+  const insights = useFetch<any>(activeDataset ? '/insights' : null, query);
 
-  if (loading) return <div className="space-y-5"><Loading /><Loading rows={6} /></div>;
+  if (datasetsLoading || (activeDataset && loading)) return <div className="space-y-5"><Loading /><Loading rows={6} /></div>;
+  if (!activeDataset) return <NoDatasetState onImported={refresh} />;
   if (error) return <ErrorState message={error} retry={reload} />;
   if (!data || data.empty) return <><FilterBar /><EmptyState title="No data matches these filters" message={data?.message || 'Upload and prepare a dataset to see the dashboard.'} /></>;
 

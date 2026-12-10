@@ -1,17 +1,18 @@
 import { AlertTriangle, ArrowUpRight, CheckCircle2, Info, Lightbulb } from 'lucide-react';
 import FilterBar from '../components/FilterBar';
-import { Card, EmptyState, ErrorState, Loading, Badge } from '../components/ui';
+import { Card, EmptyState, ErrorState, Loading, Badge, NoDatasetState } from '../components/ui';
 import { useFetch } from '../lib/hooks';
 import { useFilters } from '../lib/filters';
 
 const tones: Record<string, 'green' | 'amber' | 'brand' | 'slate'> = { positive: 'green', warning: 'amber', info: 'brand', neutral: 'slate' };
 
 export default function Insights() {
-  const { query } = useFilters();
-  const { data, loading, error, reload } = useFetch<any>('/insights', query);
-  if (loading) return <Loading rows={6} />;
+  const { query, activeDataset, datasetsLoading, refresh } = useFilters();
+  const { data, loading, error, reload } = useFetch<any>(activeDataset ? '/insights' : null, query);
+  if (datasetsLoading || (activeDataset && loading)) return <Loading rows={6} />;
+  if (!activeDataset) return <NoDatasetState onImported={refresh} />;
   if (error) return <ErrorState message={error} retry={reload} />;
-  if (data?.empty) return <><FilterBar /><EmptyState title="No insights available" message={data.message} /></>;
+  if (!data || data.empty) return <><FilterBar /><EmptyState title="No insights available" message={data?.message} /></>;
 
   return (
     <div className="space-y-5">

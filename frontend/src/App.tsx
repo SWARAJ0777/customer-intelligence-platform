@@ -17,6 +17,7 @@ const Classify = lazy(() => import('./pages/Classify'));
 const Bulk = lazy(() => import('./pages/Bulk'));
 const Lifecycle = lazy(() => import('./pages/Lifecycle'));
 const Insights = lazy(() => import('./pages/Insights'));
+const Predictive = lazy(() => import('./pages/Predictive'));
 const Simulation = lazy(() => import('./pages/Simulation'));
 const Models = lazy(() => import('./pages/Models'));
 const Reports = lazy(() => import('./pages/Reports'));
@@ -61,6 +62,7 @@ export default function App() {
                 <Route path="bulk" element={<Bulk />} />
                 <Route path="lifecycle" element={<Lifecycle />} />
                 <Route path="insights" element={<Insights />} />
+                <Route path="predictive" element={<Predictive />} />
                 <Route path="simulation" element={<Simulation />} />
                 <Route path="models" element={<Models />} />
                 <Route path="reports" element={<Reports />} />

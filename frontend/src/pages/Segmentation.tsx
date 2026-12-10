@@ -125,7 +125,7 @@ export default function Segmentation() {
               </div>
               <p className="label mt-4">Algorithms to compare</p>
               <div className="flex flex-wrap gap-2">
-                {['kmeans', 'minibatch_kmeans', 'agglomerative', 'dbscan'].map((algorithm) => (
+                {['kmeans', 'minibatch_kmeans', 'gmm', 'agglomerative', 'dbscan'].map((algorithm) => (
                   <button key={algorithm} onClick={() => setAlgorithms(algorithms.includes(algorithm) ? algorithms.filter((item) => item !== algorithm) : [...algorithms, algorithm])}
                     className={`chip ${algorithms.includes(algorithm) ? 'border-brand-200 bg-brand-50 text-brand-700' : ''}`}>{algorithm}</button>
                 ))}

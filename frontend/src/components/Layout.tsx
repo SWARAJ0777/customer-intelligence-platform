@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
-  BarChart3, Boxes, Cpu, Database, FileBarChart, LayoutDashboard, Lightbulb,
+  BarChart3, Boxes, BrainCircuit, Cpu, Database, FileBarChart, LayoutDashboard, Lightbulb,
   LogOut, Menu, Repeat2, Settings, ShieldCheck, SlidersHorizontal, UploadCloud,
   UserPlus, Users, X,
 } from 'lucide-react';
@@ -18,6 +18,7 @@ const navigation = [
   { group: 'Customer intelligence', items: [
     { path: '/customers', label: 'Customer Analytics', icon: Users },
     { path: '/segmentation', label: 'Customer Segmentation', icon: Boxes },
+    { path: '/predictive', label: 'Predictive Analytics & AI', icon: BrainCircuit },
     { path: '/classify', label: 'New Customer Classification', icon: UserPlus },
     { path: '/bulk', label: 'Bulk Customer Assignment', icon: UploadCloud },
     { path: '/lifecycle', label: 'Lifecycle & Retention', icon: Repeat2 },

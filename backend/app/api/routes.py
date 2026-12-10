@@ -25,10 +25,12 @@ from ..services import (
     assignment,
     datasets,
     insights,
+    intelligence,
     jobs,
     lifecycle as lifecycle_service,
     ml,
     monitoring,
+    predictive,
     reports,
     simulation,
     system,
@@ -414,6 +416,23 @@ def monitoring_report(model_id: int | None = None, recent_days: int = 90,
                       db: Session = Depends(get_db),
                       _user: User | None = Depends(current_user)) -> dict[str, Any]:
     return monitoring.monitoring_report(db, model_id, recent_days)
+
+
+@router.get("/intelligence/profile")
+def dataset_intelligence(dataset_id: int | None = None,
+                         db: Session = Depends(get_db),
+                         _user: User | None = Depends(current_user)) -> dict[str, Any]:
+    return intelligence.profile_dataset_intelligence(db, dataset_id)
+
+
+@router.post("/predictive/run")
+def run_predictive(dataset_id: int | None = None,
+                   target_column: str | None = None,
+                   db: Session = Depends(get_db),
+                   _user: User | None = Depends(current_user)) -> dict[str, Any]:
+    if target_column:
+        return predictive.run_supervised_target_pipeline(db, target_column, dataset_id)
+    return predictive.run_temporal_predictive_suite(db, dataset_id)
 
 
 # ---------------------------------------------------------------------------

@@ -370,6 +370,10 @@ def clean_dataset_record(
         row.is_active = True
     db.commit()
     db.refresh(row)
+    if row.is_active:
+        from . import ml
+
+        ml.auto_ensure_model(db, row.id)
     return _dataset_dict(row)
 
 
@@ -381,6 +385,9 @@ def activate_dataset(db: Session, dataset_id: int) -> dict[str, Any]:
         other.is_active = False
     row.is_active = True
     db.commit()
+    from . import ml
+
+    ml.auto_ensure_model(db, row.id)
     return _dataset_dict(row)
 
 

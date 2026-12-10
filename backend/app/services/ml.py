@@ -19,6 +19,7 @@ from sklearn.cluster import (
     MiniBatchKMeans,
 )
 from sklearn.decomposition import PCA
+from sklearn.mixture import GaussianMixture
 from sklearn.metrics import (
     adjusted_rand_score,
     calinski_harabasz_score,
@@ -56,6 +57,8 @@ def _make_estimator(algorithm: str, k: int, seed: int, n: int):
         )
     if algorithm == "agglomerative":
         return AgglomerativeClustering(n_clusters=k, metric="euclidean", linkage="ward")
+    if algorithm == "gmm":
+        return GaussianMixture(n_components=k, covariance_type="full", n_init=3, random_state=seed)
     raise ModelError(f"Unsupported algorithm: {algorithm}")
 
 
@@ -153,7 +156,7 @@ def train_model(
     preprocessor = FeaturePreprocessor(chosen).fit(X)
     scaled_sample = preprocessor.transform(pd.DataFrame(sample, columns=chosen))
 
-    algorithms = [a for a in params.get("algorithms", ["kmeans", "minibatch_kmeans", "agglomerative"]) if a in {"kmeans", "minibatch_kmeans", "agglomerative", "dbscan"}]
+    algorithms = [a for a in params.get("algorithms", ["kmeans", "minibatch_kmeans", "agglomerative", "gmm"]) if a in {"kmeans", "minibatch_kmeans", "agglomerative", "dbscan", "gmm"}]
     if not algorithms:
         algorithms = ["kmeans"]
 
@@ -236,7 +239,9 @@ def train_model(
     # Feature contribution = mean absolute centroid deviation in scaled space,
     # normalised. This is a descriptive separation measure, not causal importance.
     try:
-        centres = np.asarray(getattr(estimator, "cluster_centers_", np.array([])))
+        centres = np.asarray(
+            getattr(estimator, "cluster_centers_", getattr(estimator, "means_", np.array([])))
+        )
         if centres.size:
             contribution = np.abs(centres - centres.mean(axis=0)).mean(axis=0)
             contribution = contribution / max(float(contribution.sum()), 1e-12)
@@ -245,7 +250,9 @@ def train_model(
         pass
 
     iso = fit_ood_detector(scaled, seed)
-    centroids = np.asarray(getattr(estimator, "cluster_centers_", np.zeros((chosen_k, len(chosen)))))
+    centroids = np.asarray(
+        getattr(estimator, "cluster_centers_", getattr(estimator, "means_", np.zeros((chosen_k, len(chosen)))))
+    )
     if centroids.shape[0] != chosen_k:
         centroids = np.array([scaled[labels == c].mean(axis=0) for c in range(chosen_k)])
     distances = np.linalg.norm(scaled - centroids[labels], axis=1)
@@ -473,3 +480,37 @@ def delete_model(db: Session, model_id: int) -> bool:
     except OSError:
         pass
     return True
+
+
+def auto_ensure_model(db: Session, dataset_id: int) -> dict[str, Any] | None:
+    """Train and activate a fast baseline segmentation model if none exists for this dataset."""
+    existing = db.scalar(
+        select(ModelVersion).where(
+            ModelVersion.dataset_id == dataset_id,
+            ModelVersion.status == "active",
+        )
+    )
+    if existing is not None:
+        return model_dict(existing)
+    row = db.get(Dataset, dataset_id)
+    if row is None or row.status != "ready":
+        return None
+    caps = datasets.dataset_capabilities(row)
+    if not caps.customer:
+        return None
+    try:
+        model = train_model(
+            db,
+            {
+                "dataset_id": dataset_id,
+                "algorithms": ["kmeans", "minibatch_kmeans", "gmm"],
+                "k_min": 2,
+                "k_max": 5,
+                "max_samples": 2000,
+                "notes": "Auto-trained baseline segmentation model on dataset activation",
+            },
+        )
+        return activate_model(db, model["id"])
+    except Exception as exc:
+        logger.info("Auto-training skipped for dataset %s: %s", dataset_id, exc)
+        return None

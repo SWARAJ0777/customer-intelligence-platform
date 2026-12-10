@@ -378,8 +378,8 @@ async def bulk_assign(file: UploadFile = File(...), model_id: int | None = Form(
                       db: Session = Depends(get_db),
                       _user: User | None = Depends(current_user)) -> dict[str, Any]:
     payload = await file.read()
-    if len(payload) > 50 * 1024 * 1024:
-        raise ValueError("The batch file exceeds the 50 MB limit.")
+    if len(payload) > 60 * 1024 * 1024:
+        raise ValueError("The batch file exceeds the 60 MB limit.")
     return assignment.bulk_assign(db, payload, file.filename or "batch.csv", model_id)
 
 

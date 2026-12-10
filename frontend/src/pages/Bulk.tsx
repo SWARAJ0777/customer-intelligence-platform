@@ -67,9 +67,9 @@ export default function Bulk() {
               setFile(next);
               setError('');
             }}
-            maxSizeMb={50}
+            maxSizeMb={60}
             title="CSV or Excel feature table"
-            hint="One row per customer, with the feature columns below. Max 50 MB."
+            hint="One row per customer, with the feature columns below. Max 60 MB."
             disabled={busy}
             progress={uploadProgress}
             error={error || null}

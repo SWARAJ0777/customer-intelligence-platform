@@ -138,7 +138,7 @@ def bulk_assign(db: Session, file_bytes: bytes, filename: str, model_id: int | N
     raw = read_tabular_file(
         file_bytes,
         filename,
-        max_size_bytes=50 * 1024 * 1024,
+        max_size_bytes=60 * 1024 * 1024,
         as_text=False,
     )
     raw.columns = [str(column).strip() for column in raw.columns]

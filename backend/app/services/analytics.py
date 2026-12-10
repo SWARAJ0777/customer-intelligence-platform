@@ -73,6 +73,12 @@ def apply_filters(
             "dataset": dataset, "caps": caps, "model": model, "reference": reference, "filtered": True,
         }
 
+    if not caps.customer or "customer" not in working.columns or working["customer"].isna().all():
+        empty_cust = pd.DataFrame(columns=["recency_days", "frequency", "monetary", "aov"])
+        return working, empty_cust, labels, {
+            "dataset": dataset, "caps": caps, "model": model, "reference": reference, "filtered": True,
+        }
+
     customers, _ = build_customer_features(working, caps, reference_date=reference)
     if model is not None and model.dataset_id == dataset.id:
         predictions = db.scalars(
@@ -133,7 +139,7 @@ def dashboard(db: Session, filters: dict[str, Any]) -> dict[str, Any]:
     caps: Capabilities = context["caps"]
     dataset: Dataset = context["dataset"]
 
-    if frame.empty or customers.empty:
+    if frame.empty:
         return {
             "empty": True,
             "message": "No records match the current filters. Adjust or clear the filters to see results.",
@@ -146,11 +152,11 @@ def dashboard(db: Session, filters: dict[str, Any]) -> dict[str, Any]:
     orders = int(frame["order_id"].nunique()) if caps.orders and "order_id" in frame.columns else int(len(frame))
     kpis = {
         "total_customers": n_customers,
-        "total_segments": int(customers["segment"].nunique()) if "segment" in customers else 0,
+        "total_segments": int(customers["segment"].nunique()) if (not customers.empty and "segment" in customers) else 0,
         "total_revenue": revenue,
-        "avg_customer_value": revenue / n_customers,
+        "avg_customer_value": (revenue / n_customers) if n_customers else 0.0,
         "average_order_value": revenue / orders if orders else 0.0,
-        "repeat_customer_rate": float((customers["frequency"] > 1).mean()) if "frequency" in customers else None,
+        "repeat_customer_rate": float((customers["frequency"] > 1).mean()) if (not customers.empty and "frequency" in customers) else None,
         "transactions": int(len(frame)),
         "orders": orders,
         "currency": (
@@ -161,20 +167,21 @@ def dashboard(db: Session, filters: dict[str, Any]) -> dict[str, Any]:
     }
 
     by_segment = []
-    for segment, group in customers.groupby("segment", dropna=False):
-        seg_revenue = float(group["monetary"].sum())
-        by_segment.append({
-            "segment": str(segment),
-            "customers": int(len(group)),
-            "revenue": seg_revenue,
-            "revenue_share": seg_revenue / revenue if revenue else 0.0,
-            "avg_frequency": float(group["frequency"].mean()) if "frequency" in group else 0.0,
-            "avg_recency": float(group["recency_days"].mean()) if "recency_days" in group else 0.0,
-            "avg_aov": float(group["aov"].mean()) if "aov" in group else 0.0,
-        })
-    by_segment.sort(key=lambda row: -row["revenue"])
-    if by_segment:
-        kpis["highest_value_segment"] = by_segment[0]["segment"]
+    if not customers.empty:
+        for segment, group in customers.groupby("segment", dropna=False):
+            seg_revenue = float(group["monetary"].sum())
+            by_segment.append({
+                "segment": str(segment),
+                "customers": int(len(group)),
+                "revenue": seg_revenue,
+                "revenue_share": seg_revenue / revenue if revenue else 0.0,
+                "avg_frequency": float(group["frequency"].mean()) if "frequency" in group else 0.0,
+                "avg_recency": float(group["recency_days"].mean()) if "recency_days" in group else 0.0,
+                "avg_aov": float(group["aov"].mean()) if "aov" in group else 0.0,
+            })
+        by_segment.sort(key=lambda row: -row["revenue"])
+        if by_segment:
+            kpis["highest_value_segment"] = by_segment[0]["segment"]
 
     trend = core_analytics.time_series(frame, caps, "M")
     trend_rows = jsonable(trend[["Period Label", "Revenue", "Orders", "Is Partial"]].to_dict(orient="records")) if not trend.empty else []

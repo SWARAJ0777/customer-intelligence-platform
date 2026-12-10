@@ -165,14 +165,14 @@ export default function Datasets() {
       </div>
 
       <div className="grid min-w-0 gap-5 xl:grid-cols-3">
-        <Card title="Upload a dataset" subtitle="CSV, XLSX or XLS · up to 100 MB · 2M rows">
+        <Card title="Upload a dataset" subtitle="CSV, XLSX or XLS · up to 60 MB · 2M rows">
           <FileDropzone
             file={file}
             onFileChange={(next) => {
               setFile(next);
               setUploadError(null);
             }}
-            maxSizeMb={100}
+            maxSizeMb={60}
             title="Choose or drop a transaction file"
             hint="Identifiers are read as text; no formulas or macros are executed."
             disabled={busy}

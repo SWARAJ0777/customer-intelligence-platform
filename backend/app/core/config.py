@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-MAX_FILE_SIZE_MB = 100
+MAX_FILE_SIZE_MB = 60
 MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
 MAX_ROWS = 2_000_000
 SUPPORTED_EXTENSIONS = {".csv", ".xlsx", ".xls"}
@@ -82,7 +82,11 @@ FIELDS: tuple[FieldSpec, ...] = (
             "amount",
             "total amount",
             "order total",
+            "total price",
+            "line total",
+            "subtotal",
             "turnover",
+            "item outlet sales",
         ),
         description="Net sales value for the line item. If absent, it is derived from quantity x unit price (less discount).",
         group="Measures",
@@ -99,6 +103,8 @@ FIELDS: tuple[FieldSpec, ...] = (
             "quantity sold",
             "quantity ordered",
             "item quantity",
+            "order qty",
+            "item qty",
             "volume",
         ),
         description="Units sold on the line item. Negative values are treated as returns.",
@@ -116,6 +122,8 @@ FIELDS: tuple[FieldSpec, ...] = (
             "list price",
             "selling price",
             "retail price",
+            "item mrp",
+            "mrp",
             "rate",
         ),
         description="Price per unit. Used to derive revenue when a sales column is unavailable.",
@@ -178,6 +186,7 @@ FIELDS: tuple[FieldSpec, ...] = (
             "category name",
             "department",
             "product type",
+            "item type",
         ),
         description="Product category used for category revenue and profitability analysis.",
         group="Dimensions",
@@ -196,6 +205,12 @@ FIELDS: tuple[FieldSpec, ...] = (
             "province",
             "country",
             "location",
+            "city",
+            "zone",
+            "outlet",
+            "outlet identifier",
+            "store",
+            "branch",
         ),
         description="Sales region or geography used for regional performance analysis.",
         group="Dimensions",

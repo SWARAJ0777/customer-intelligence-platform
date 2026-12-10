@@ -133,27 +133,35 @@ def _read_csv(file_bytes: bytes, *, as_text: bool = True) -> pd.DataFrame:
         if encoding in tried:
             continue
         tried.append(encoding)
-        try:
-            return pd.read_csv(
-                io.BytesIO(file_bytes),
-                encoding=encoding,
-                sep=delimiter,
-                dtype=str if as_text else None,
-                keep_default_na=True,
-                on_bad_lines="error",
-                skipinitialspace=True,
-            )
-        except UnicodeDecodeError as exc:
-            last_error = exc
-        except pd.errors.EmptyDataError as exc:
-            raise DataLoadError("The CSV file contains no data.") from exc
-        except pd.errors.ParserError as exc:
-            raise DataLoadError(
-                "The CSV structure is inconsistent. Check that every row has the same number of columns "
-                "and that quoted fields are closed correctly."
-            ) from exc
-        except Exception as exc:  # pragma: no cover - defensive boundary
-            last_error = exc
+        for sep_try, engine_try, bad_lines in (
+            (delimiter, "c", "error"),
+            (",", "c", "error"),
+            (None, "python", "skip"),
+        ):
+            if sep_try == "," and delimiter == ",":
+                continue
+            try:
+                return pd.read_csv(
+                    io.BytesIO(file_bytes),
+                    encoding=encoding,
+                    sep=sep_try,
+                    engine=engine_try,
+                    dtype=str if as_text else None,
+                    keep_default_na=True,
+                    on_bad_lines=bad_lines,
+                    skipinitialspace=(engine_try == "c"),
+                )
+            except UnicodeDecodeError as exc:
+                last_error = exc
+                break
+            except pd.errors.EmptyDataError as exc:
+                raise DataLoadError("The CSV file contains no data.") from exc
+            except pd.errors.ParserError as exc:
+                last_error = exc
+                continue
+            except Exception as exc:  # pragma: no cover - defensive boundary
+                last_error = exc
+                continue
     raise DataLoadError(f"The CSV file could not be read: {last_error}")
 
 

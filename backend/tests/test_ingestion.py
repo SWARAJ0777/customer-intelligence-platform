@@ -175,3 +175,31 @@ def test_chunked_upload_assembles_and_registers_dataset(client):
     )
     assert done.status_code == 200, done.text
     assert done.json()["row_count"] == 2
+
+
+def test_different_schema_detection_and_60mb_limit(client):
+    from app.core.data_loader import validate_file, DataLoadError
+    import pytest
+
+    with pytest.raises(DataLoadError, match="60 MB"):
+        validate_file("huge.csv", 61 * 1024 * 1024)
+
+    bigmart_csv = (
+        b"Item_Identifier,Item_Type,Item_MRP,Outlet_Identifier,Item_Outlet_Sales\n"
+        b"FDX01,Dairy,249.80,OUT049,3735.13\n"
+        b"NCD19,Household,53.86,OUT018,443.42\n"
+    )
+    up = client.post(
+        "/api/datasets/upload",
+        files={"file": ("bigmart_sample.csv", bigmart_csv, "text/csv")},
+    )
+    assert up.status_code == 200, up.text
+    mapping = up.json()["mapping"]
+    assert mapping["sales"] == "Item_Outlet_Sales"
+    assert mapping["category"] == "Item_Type"
+    assert mapping["unit_price"] == "Item_MRP"
+    assert mapping["region"] == "Outlet_Identifier"
+
+    cleaned = client.post(f"/api/datasets/{up.json()['id']}/clean", json={})
+    assert cleaned.status_code == 200, cleaned.text
+    assert cleaned.json()["row_count"] == 2

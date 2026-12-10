@@ -8,9 +8,9 @@ import { money, number, percent } from '../lib/format';
 
 export default function Classify() {
   const toast = useToast();
-  const { activeDataset, datasetsLoading, refresh } = useFilters();
+  const { activeDataset, datasetsLoading, datasetsError, refresh } = useFilters();
   const features = useFetch<any>(activeDataset ? '/analytics/features' : null);
-  const model = useFetch<any>('/models/active');
+  const model = useFetch<any>(activeDataset ? '/models/active' : null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [result, setResult] = useState<any>(null);
   const [busy, setBusy] = useState(false);
@@ -50,6 +50,7 @@ export default function Classify() {
   const clear = () => { setValues(Object.fromEntries(Object.keys(values).map((key) => [key, '']))); setResult(null); setError(''); };
 
   if (datasetsLoading || (activeDataset && features.loading)) return <Loading rows={5} />;
+  if (datasetsError && !activeDataset) return <ErrorState message={datasetsError} retry={refresh} />;
   if (!activeDataset) return <NoDatasetState onImported={refresh} />;
   if (features.error) return <ErrorState message={features.error} retry={features.reload} />;
 

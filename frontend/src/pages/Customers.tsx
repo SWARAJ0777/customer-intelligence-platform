@@ -8,11 +8,12 @@ import { money, number, percent } from '../lib/format';
 const chartTooltip = { borderRadius: 10, border: '1px solid #E6EAF2', fontSize: 12 };
 
 export default function Customers() {
-  const { query, activeDataset, datasetsLoading, refresh } = useFilters();
+  const { query, activeDataset, datasetsLoading, datasetsError, refresh } = useFilters();
   const dashboard = useFetch<any>(activeDataset ? '/analytics/dashboard' : null, query);
   const customers = useFetch<any>(activeDataset ? '/analytics/customers' : null, { ...query, limit: 100, sort: 'monetary', order: 'desc' });
 
   if (datasetsLoading || (activeDataset && dashboard.loading)) return <Loading rows={6} />;
+  if (datasetsError && !activeDataset) return <ErrorState message={datasetsError} retry={refresh} />;
   if (!activeDataset) return <NoDatasetState onImported={refresh} />;
   if (dashboard.error) return <ErrorState message={dashboard.error} retry={dashboard.reload} />;
   if (dashboard.data?.empty) return <><FilterBar /><EmptyState title="No customers match these filters" message={dashboard.data.message} /></>;

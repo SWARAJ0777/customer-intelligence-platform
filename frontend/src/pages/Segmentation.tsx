@@ -11,7 +11,7 @@ const PALETTE = ['#2563EB', '#0D9488', '#F59E0B', '#8B5CF6', '#EC4899', '#14B8A6
 
 export default function Segmentation() {
   const toast = useToast();
-  const { activeDataset, datasetsLoading, refresh } = useFilters();
+  const { activeDataset, datasetsLoading, datasetsError, refresh } = useFilters();
   const models = useFetch<any[]>('/models');
   const active = useFetch<any>('/models/active');
   const features = useFetch<any>(activeDataset ? '/analytics/features' : null);
@@ -92,8 +92,10 @@ export default function Segmentation() {
   };
 
   if (datasetsLoading || models.loading || (activeDataset && features.loading)) return <Loading rows={6} />;
+  if (datasetsError && !activeDataset) return <ErrorState message={datasetsError} retry={refresh} />;
   if (!activeDataset) return <NoDatasetState onImported={refresh} />;
   if (models.error) return <ErrorState message={models.error} retry={models.reload} />;
+  if (features.error) return <ErrorState message={features.error} retry={features.reload} />;
 
   const candidates = active.data?.metrics?.selection_candidates || [];
   const scatter = (profiles.data?.scatter || []).slice(0, 1200);

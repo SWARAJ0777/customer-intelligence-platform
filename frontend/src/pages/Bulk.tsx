@@ -8,8 +8,8 @@ import { number } from '../lib/format';
 
 export default function Bulk() {
   const toast = useToast();
-  const { activeDataset, datasetsLoading, refresh } = useFilters();
-  const model = useFetch<any>('/models/active');
+  const { activeDataset, datasetsLoading, datasetsError, refresh } = useFilters();
+  const model = useFetch<any>(activeDataset ? '/models/active' : null);
   const features = useFetch<any>(activeDataset ? '/analytics/features' : null);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -48,6 +48,7 @@ export default function Bulk() {
   };
 
   if (datasetsLoading || model.loading || (activeDataset && features.loading)) return <Loading rows={5} />;
+  if (datasetsError && !activeDataset) return <ErrorState message={datasetsError} retry={refresh} />;
   if (!activeDataset && !model.data) return <NoDatasetState onImported={refresh} />;
   if (features.error && !model.data) return <ErrorState message={features.error} retry={features.reload} />;
 

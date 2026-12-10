@@ -10,6 +10,8 @@ runs without external services. The same ORM models and queries work on both.
 
 from __future__ import annotations
 
+import logging
+import os
 import threading
 
 from sqlalchemy import create_engine, event
@@ -17,6 +19,7 @@ from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from .config import settings
 
+logger = logging.getLogger(__name__)
 _init_lock = threading.Lock()
 _initialized = False
 
@@ -68,4 +71,13 @@ def init_db() -> None:
         from .services.system import seed_defaults
 
         seed_defaults()
+        if os.environ.get("VERCEL"):
+            try:
+                with SessionLocal() as session:
+                    if session.query(models.Dataset).count() == 0:
+                        from .services.datasets import import_demo_dataset
+
+                        import_demo_dataset(session)
+            except Exception:
+                logger.warning("Could not auto-seed bundled UCI dataset on startup", exc_info=True)
         _initialized = True

@@ -31,6 +31,7 @@ interface FilterContextValue {
   options: any;
   datasets: any[];
   datasetsLoading: boolean;
+  datasetsError: string | null;
   activeDataset: any;
   refresh: () => void;
 }
@@ -77,7 +78,7 @@ export function FilterProvider({ children }: { children: React.ReactNode }) {
   return (
     <FilterContext.Provider value={{
       filters, draft, setDraft, apply, reset, activeCount, query,
-      options: optionsFetch.data || {}, datasets, datasetsLoading: datasetsFetch.loading, activeDataset, refresh,
+      options: optionsFetch.data || {}, datasets, datasetsLoading: datasetsFetch.loading, datasetsError: datasetsFetch.error, activeDataset, refresh,
     }}>
       {children}
     </FilterContext.Provider>

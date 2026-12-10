@@ -3,12 +3,12 @@ import { AlertTriangle, Play } from 'lucide-react';
 import { api } from '../lib/api';
 import { useFilters } from '../lib/filters';
 import { useFetch } from '../lib/hooks';
-import { Card, DataTable, Loading, NoDatasetState, useToast } from '../components/ui';
+import { Card, DataTable, ErrorState, Loading, NoDatasetState, useToast } from '../components/ui';
 import { money, number, percent } from '../lib/format';
 
 export default function Simulation() {
   const toast = useToast();
-  const { activeDataset, datasetsLoading, refresh } = useFilters();
+  const { activeDataset, datasetsLoading, datasetsError, refresh } = useFilters();
   const dashboard = useFetch<any>(activeDataset ? '/analytics/dashboard' : null);
   const [frequency, setFrequency] = useState(0.1);
   const [aov, setAov] = useState(0.05);
@@ -32,6 +32,7 @@ export default function Simulation() {
   };
 
   if (datasetsLoading || (activeDataset && dashboard.loading)) return <Loading rows={5} />;
+  if (datasetsError && !activeDataset) return <ErrorState message={datasetsError} retry={refresh} />;
   if (!activeDataset) return <NoDatasetState onImported={refresh} />;
   const currency = dashboard.data?.kpis?.currency || '$';
 

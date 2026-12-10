@@ -440,3 +440,42 @@ def filter_options(dataset_id: int, db: Session) -> dict[str, Any]:
     options["customers"] = options.get("customers", [])[:1000]
     options["products"] = options.get("products", [])[:1000]
     return jsonable(options)
+
+
+def auto_analyze_dataset(db: Session, dataset_id: int) -> dict[str, Any]:
+    """Automatically validate, clean, activate, model, and generate initial results."""
+    from . import analytics, insights, intelligence, ml
+
+    row = get_dataset(db, dataset_id)
+    mapping = json.loads(row.mapping_json) if row.mapping_json else {}
+    if row.status != "ready":
+        raw = load_raw(dataset_id, db)
+        validation = validate_mapping(mapping, list(raw.columns))
+        if not validation.is_valid:
+            return {
+                "status": "needs_mapping",
+                "dataset": _dataset_dict(row),
+                "errors": validation.errors,
+            }
+        clean_dataset_record(db, dataset_id, mapping)
+        db.refresh(row)
+
+    if not row.is_active:
+        activate_dataset(db, dataset_id)
+        db.refresh(row)
+    else:
+        ml.auto_ensure_model(db, dataset_id)
+
+    active_model = ml.get_active_model(db)
+    intel = intelligence.profile_dataset_intelligence(db, dataset_id)
+    dash, _, _, _ = analytics.dashboard_with_context(db, {})
+    ins = insights.generate_insights(db, {})
+    return jsonable({
+        "status": "complete",
+        "dataset": _dataset_dict(get_dataset(db, dataset_id)),
+        "model": ml.model_dict(active_model) if active_model else None,
+        "intelligence": intel,
+        "kpis": dash.get("kpis", {}),
+        "segments": dash.get("charts", {}).get("segment_distribution", []),
+        "insights": ins.get("insights", [])[:6],
+    })

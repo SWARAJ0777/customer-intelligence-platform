@@ -216,6 +216,12 @@ def activate_dataset(dataset_id: int, db: Session = Depends(get_db),
     return datasets.activate_dataset(db, dataset_id)
 
 
+@router.post("/datasets/{dataset_id}/auto-analyze")
+def auto_analyze_dataset(dataset_id: int, db: Session = Depends(get_db),
+                         _user: User | None = Depends(current_user)) -> dict[str, Any]:
+    return datasets.auto_analyze_dataset(db, dataset_id)
+
+
 @router.delete("/datasets/{dataset_id}")
 def delete_dataset(dataset_id: int, db: Session = Depends(get_db),
                    _admin: User | None = Depends(require_admin)) -> dict[str, Any]:

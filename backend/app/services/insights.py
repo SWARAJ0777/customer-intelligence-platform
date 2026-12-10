@@ -25,10 +25,9 @@ def _money(value: float, symbol: str) -> str:
 
 
 def generate_insights(db: Session, filters: dict[str, Any]) -> dict[str, Any]:
-    result = analytics.dashboard(db, filters)
+    result, _frame, customers, context = analytics.dashboard_with_context(db, filters)
     if result.get("empty"):
         return {"empty": True, "message": result["message"], "insights": []}
-    frame, customers, _, context = analytics.apply_filters(db, filters)
     caps = context["caps"]
     kpis = result["kpis"]
     symbol = str(kpis.get("currency", "$"))

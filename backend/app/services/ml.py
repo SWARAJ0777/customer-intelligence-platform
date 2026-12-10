@@ -503,10 +503,10 @@ def auto_ensure_model(db: Session, dataset_id: int) -> dict[str, Any] | None:
             db,
             {
                 "dataset_id": dataset_id,
-                "algorithms": ["kmeans", "minibatch_kmeans", "gmm"],
+                "algorithms": ["kmeans", "gmm"],
                 "k_min": 2,
-                "k_max": 5,
-                "max_samples": 2000,
+                "k_max": 4,
+                "max_samples": 1500,
                 "notes": "Auto-trained baseline segmentation model on dataset activation",
             },
         )

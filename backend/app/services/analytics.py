@@ -134,18 +134,22 @@ def _histogram(series: pd.Series, bins: int | list[float]) -> list[dict[str, Any
     ]
 
 
-def dashboard(db: Session, filters: dict[str, Any]) -> dict[str, Any]:
+def dashboard_with_context(
+    db: Session, filters: dict[str, Any]
+) -> tuple[dict[str, Any], pd.DataFrame, pd.DataFrame, dict[str, Any]]:
+    """Compute dashboard payload and return filtered frames to avoid duplicate filtering."""
     frame, customers, labels, context = apply_filters(db, filters)
     caps: Capabilities = context["caps"]
     dataset: Dataset = context["dataset"]
 
     if frame.empty:
-        return {
+        payload = {
             "empty": True,
             "message": "No records match the current filters. Adjust or clear the filters to see results.",
             "dataset": {"id": dataset.id, "name": dataset.name},
             "kpis": {}, "charts": {}, "filters_applied": filters,
         }
+        return payload, frame, customers, context
 
     revenue = float(frame["sales"].sum())
     n_customers = int(len(customers))
@@ -226,7 +230,7 @@ def dashboard(db: Session, filters: dict[str, Any]) -> dict[str, Any]:
         "lifecycle": _lifecycle_buckets(customers),
         "category_by_segment": _category_by_segment(frame, customers, caps),
     }
-    return {
+    payload = {
         "empty": False,
         "dataset": {"id": dataset.id, "name": dataset.name, "rows": len(frame)},
         "model": {"version": context["model"].version, "algorithm": context["model"].algorithm} if context["model"] else None,
@@ -239,6 +243,12 @@ def dashboard(db: Session, filters: dict[str, Any]) -> dict[str, Any]:
         "charts": jsonable(charts),
         "filters_applied": filters,
     }
+    return payload, frame, customers, context
+
+
+def dashboard(db: Session, filters: dict[str, Any]) -> dict[str, Any]:
+    payload, _, _, _ = dashboard_with_context(db, filters)
+    return payload
 
 
 def _lifecycle_buckets(customers: pd.DataFrame) -> list[dict[str, Any]]:

@@ -50,3 +50,23 @@ def test_gmm_training_and_temporal_predictive_suite(client, prepared_dataset):
     assert len(prop["feature_importance"]) >= 2
     assert clv["test_metrics"]["mae"] >= 0
     assert len(body["predictions"]) >= 30
+
+
+def test_auto_analyze_end_to_end(client, sample_csv):
+    up = client.post(
+        "/api/datasets/upload",
+        files={"file": ("auto_flow.csv", sample_csv, "text/csv")},
+        data={"name": "Auto analyze fixture"},
+    )
+    assert up.status_code == 200, up.text
+    ds_id = up.json()["id"]
+
+    res = client.post(f"/api/datasets/{ds_id}/auto-analyze")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["status"] == "complete"
+    assert body["dataset"]["status"] == "ready"
+    assert body["dataset"]["is_active"] is True
+    assert body["model"] is not None
+    assert body["kpis"]["total_customers"] >= 30
+    assert len(body["insights"]) >= 1

@@ -5,7 +5,7 @@ import { api, downloadFile } from '../lib/api';
 import { useFilters } from '../lib/filters';
 import { useFetch } from '../lib/hooks';
 import { Badge, Card, ConfirmDialog, DataTable, EmptyState, ErrorState, FileDropzone, Loading, useToast } from '../components/ui';
-import { dateLabel } from '../lib/format';
+import { dateLabel, money, number, percent } from '../lib/format';
 
 const FIELDS = [
   { key: 'order_id', label: 'Order / transaction ID', required: false },
@@ -26,6 +26,8 @@ export default function Datasets() {
   const { datasets, refresh } = useFilters();
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  const [stageText, setStageText] = useState<string | null>(null);
+  const [autoResult, setAutoResult] = useState<any>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -47,25 +49,36 @@ export default function Datasets() {
     if (!file) return;
     setBusy(true);
     setUploadError(null);
+    setAutoResult(null);
     setUploadProgress(0);
+    setStageText('Uploading file…');
     try {
       const result = await api.uploadDataset(file, (pct) => setUploadProgress(pct));
-      toast.notify(
-        result.already_exists
-          ? `Matched existing dataset "${result.name}" (${result.row_count.toLocaleString()} rows).`
-          : `Uploaded ${result.row_count.toLocaleString()} rows. Review the column mapping below.`,
-        result.already_exists ? 'info' : 'success',
-      );
+      setStageText('Scanning schema, cleaning data & selecting ML model…');
+      const analyzed = await api.post(`/datasets/${result.id}/auto-analyze`);
       refresh();
       if (selectedId === result.id) void detail.reload();
       else setSelectedId(result.id);
       setFile(null);
+
+      if (analyzed.status === 'complete') {
+        setAutoResult(analyzed);
+        toast.notify(
+          analyzed.model
+            ? `Analyzed ${analyzed.dataset.row_count.toLocaleString()} rows with ${analyzed.model.algorithm} (${analyzed.model.cluster_count} segments).`
+            : `Prepared ${analyzed.dataset.row_count.toLocaleString()} rows and computed analytics.`,
+          'success',
+        );
+      } else {
+        toast.notify('Uploaded file. Please review the required column mapping below.', 'info');
+      }
     } catch (error: any) {
       const msg = api.message(error);
       setUploadError(msg);
       toast.notify(msg, 'error');
     } finally {
       setBusy(false);
+      setStageText(null);
       setUploadProgress(null);
     }
   };
@@ -180,7 +193,7 @@ export default function Datasets() {
             error={uploadError}
           />
           <button className="btn-primary mt-4 w-full" disabled={!file || busy} onClick={upload}>
-            {busy && uploadProgress !== null ? 'Uploading…' : 'Upload & detect columns'}
+            {busy && stageText ? stageText : 'Upload & auto-analyze'}
           </button>
           <div className="mt-4 border-t border-line pt-4">
             <p className="text-xs leading-relaxed text-muted">No file handy? Import the genuine <strong>UCI Online Retail</strong> dataset (541,909 transactions, CC BY 4.0).</p>
@@ -225,6 +238,50 @@ export default function Datasets() {
 
       {detail.loading && <Card><Loading rows={5} /></Card>}
       {detail.error && <ErrorState message={detail.error} retry={detail.reload} />}
+
+      {autoResult?.status === 'complete' && (
+        <Card
+          title="Automatic analysis results"
+          subtitle={`${autoResult.dataset?.name} · ${autoResult.model ? `Active model: ${autoResult.model.algorithm} (${autoResult.model.version})` : 'Transaction & revenue summary'}`}
+          actions={
+            <div className="flex flex-wrap gap-2">
+              <Link className="btn-secondary px-3 py-1.5 text-xs" to="/">Executive Overview →</Link>
+              <Link className="btn-secondary px-3 py-1.5 text-xs" to="/predictive">Predictive AI →</Link>
+              <Link className="btn-primary px-3 py-1.5 text-xs" to="/reports">Export Reports →</Link>
+            </div>
+          }
+        >
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-lg bg-slate-50 p-3">
+              <div className="text-[11px] text-muted">Total revenue</div>
+              <div className="mt-1 text-lg font-semibold text-ink tabular-nums">{money(autoResult.kpis?.total_revenue, autoResult.kpis?.currency)}</div>
+            </div>
+            <div className="rounded-lg bg-slate-50 p-3">
+              <div className="text-[11px] text-muted">Customers</div>
+              <div className="mt-1 text-lg font-semibold text-ink tabular-nums">{number(autoResult.kpis?.total_customers)}</div>
+            </div>
+            <div className="rounded-lg bg-slate-50 p-3">
+              <div className="text-[11px] text-muted">Discovered segments</div>
+              <div className="mt-1 text-lg font-semibold text-ink tabular-nums">{autoResult.model ? autoResult.model.cluster_count : number(autoResult.kpis?.total_segments)}</div>
+            </div>
+            <div className="rounded-lg bg-slate-50 p-3">
+              <div className="text-[11px] text-muted">Repeat customer rate</div>
+              <div className="mt-1 text-lg font-semibold text-ink tabular-nums">{percent(autoResult.kpis?.repeat_customer_rate)}</div>
+            </div>
+          </div>
+
+          {autoResult.insights?.length > 0 && (
+            <div className="mt-4 grid gap-3 md:grid-cols-2">
+              {autoResult.insights.slice(0, 4).map((item: any) => (
+                <div key={item.key} className="rounded-lg border border-line bg-slate-50/60 p-3">
+                  <div className="text-xs font-semibold text-ink">{item.title}</div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-muted">{item.evidence}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
 
       {current && (
         <>

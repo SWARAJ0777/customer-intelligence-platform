@@ -9,6 +9,7 @@ describe('api path handling', () => {
   });
 
   it('extracts a human-readable error message', () => {
+    expect(api.message({ response: { status: 413 } })).toContain('413 Payload Too Large');
     expect(api.message({ response: { data: { detail: 'Dataset not found.' } } })).toBe('Dataset not found.');
     expect(api.message({ response: { data: { detail: [{ msg: 'Field required' }, { msg: 'Invalid type' }] } } })).toBe('Field required; Invalid type');
     expect(api.message({ code: 'ECONNABORTED' })).toContain('timed out');

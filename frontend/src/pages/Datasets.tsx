@@ -49,9 +49,7 @@ export default function Datasets() {
     setUploadError(null);
     setUploadProgress(0);
     try {
-      const result = await api.upload('/datasets/upload', file, {
-        onProgress: (pct) => setUploadProgress(pct),
-      });
+      const result = await api.uploadDataset(file, (pct) => setUploadProgress(pct));
       toast.notify(
         result.already_exists
           ? `Matched existing dataset "${result.name}" (${result.row_count.toLocaleString()} rows).`

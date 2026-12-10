@@ -174,6 +174,68 @@ def save_upload(
     return result
 
 
+def _validate_upload_id(upload_id: str) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", upload_id):
+        raise DataLoadError("Invalid upload session identifier.")
+    return upload_id
+
+
+def save_upload_chunk(upload_id: str, chunk_index: int, chunk_bytes: bytes) -> dict[str, Any]:
+    """Persist one chunk of a multi-part dataset upload."""
+    clean_id = _validate_upload_id(upload_id)
+    if chunk_index < 0 or chunk_index >= 1000:
+        raise DataLoadError("Invalid chunk index.")
+    if not chunk_bytes:
+        raise DataLoadError("Uploaded chunk is empty.")
+    chunk_dir = settings.upload_dir / f".chunks_{clean_id}"
+    chunk_dir.mkdir(parents=True, exist_ok=True)
+    chunk_path = chunk_dir / f"{chunk_index:05d}.part"
+    chunk_path.write_bytes(chunk_bytes)
+    return {"upload_id": clean_id, "chunk_index": chunk_index, "bytes": len(chunk_bytes)}
+
+
+def complete_chunked_upload(
+    db: Session,
+    upload_id: str,
+    total_chunks: int,
+    filename: str,
+    name: str | None = None,
+    *,
+    owner_id: int | None = None,
+) -> dict[str, Any]:
+    """Assemble uploaded chunks and register the dataset."""
+    clean_id = _validate_upload_id(upload_id)
+    if total_chunks < 1 or total_chunks >= 1000:
+        raise DataLoadError("Invalid chunk count.")
+    chunk_dir = settings.upload_dir / f".chunks_{clean_id}"
+    if not chunk_dir.is_dir():
+        raise DataLoadError(
+            "Upload chunks were not found on this server instance. Please retry the upload."
+        )
+    parts: list[bytes] = []
+    total_size = 0
+    try:
+        for index in range(total_chunks):
+            part_path = chunk_dir / f"{index:05d}.part"
+            if not part_path.is_file():
+                raise DataLoadError(f"Missing upload chunk {index + 1} of {total_chunks}. Please retry.")
+            data = part_path.read_bytes()
+            total_size += len(data)
+            if total_size > MAX_FILE_SIZE_BYTES:
+                raise DataLoadError(
+                    f"File exceeds the {MAX_FILE_SIZE_BYTES / 1_048_576:.0f} MB limit."
+                )
+            parts.append(data)
+        return save_upload(db, b"".join(parts), filename, name, owner_id=owner_id)
+    finally:
+        for leftover in chunk_dir.glob("*.part"):
+            leftover.unlink(missing_ok=True)
+        try:
+            chunk_dir.rmdir()
+        except OSError:
+            pass
+
+
 def import_demo_dataset(db: Session) -> dict[str, Any]:
     """Register, clean and activate the genuine UCI Online Retail dataset."""
     demo_path, display_name = _resolve_demo_csv()

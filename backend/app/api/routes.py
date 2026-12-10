@@ -157,6 +157,31 @@ async def upload_dataset(file: UploadFile = File(...), name: str | None = Form(N
     return datasets.save_upload(db, payload, file.filename or "dataset.csv", name, owner_id=_owner(user))
 
 
+@router.post("/datasets/upload/chunk")
+async def upload_dataset_chunk(
+    upload_id: str = Form(...),
+    chunk_index: int = Form(...),
+    chunk: UploadFile = File(...),
+    _user: User | None = Depends(current_user),
+) -> dict[str, Any]:
+    payload = await chunk.read()
+    return datasets.save_upload_chunk(upload_id, chunk_index, payload)
+
+
+@router.post("/datasets/upload/complete")
+def complete_dataset_upload(
+    upload_id: str = Form(...),
+    total_chunks: int = Form(...),
+    filename: str = Form(...),
+    name: str | None = Form(None),
+    db: Session = Depends(get_db),
+    user: User | None = Depends(current_user),
+) -> dict[str, Any]:
+    return datasets.complete_chunked_upload(
+        db, upload_id, total_chunks, filename, name, owner_id=_owner(user)
+    )
+
+
 @router.post("/datasets/demo/import")
 def import_demo(db: Session = Depends(get_db), user: User | None = Depends(current_user)) -> dict[str, Any]:
     result = datasets.import_demo_dataset(db)

@@ -146,3 +146,32 @@ def test_demo_import_falls_back_to_bundled_uci_sample(client, monkeypatch):
     payload = resp.json()
     assert payload["status"] == "ready"
     assert payload["row_count"] > 1000
+
+
+def test_chunked_upload_assembles_and_registers_dataset(client):
+    csv_bytes = (
+        b"InvoiceNo,Quantity,UnitPrice,CustomerID\n"
+        b"INV-C1,2,10.00,CUST-C1\n"
+        b"INV-C2,3,15.00,CUST-C2\n"
+    )
+    mid = len(csv_bytes) // 2
+    upload_id = "chunktest1234"
+    r1 = client.post(
+        "/api/datasets/upload/chunk",
+        data={"upload_id": upload_id, "chunk_index": "0"},
+        files={"chunk": ("chunked.csv", csv_bytes[:mid], "application/octet-stream")},
+    )
+    assert r1.status_code == 200, r1.text
+    r2 = client.post(
+        "/api/datasets/upload/chunk",
+        data={"upload_id": upload_id, "chunk_index": "1"},
+        files={"chunk": ("chunked.csv", csv_bytes[mid:], "application/octet-stream")},
+    )
+    assert r2.status_code == 200, r2.text
+
+    done = client.post(
+        "/api/datasets/upload/complete",
+        data={"upload_id": upload_id, "total_chunks": "2", "filename": "chunked.csv"},
+    )
+    assert done.status_code == 200, done.text
+    assert done.json()["row_count"] == 2

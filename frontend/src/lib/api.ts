@@ -49,7 +49,45 @@ export const api = {
       })
       .then((r) => r.data);
   },
+  uploadDataset: async <T = any>(
+    file: File,
+    onProgress?: (percent: number) => void,
+  ): Promise<T> => {
+    const CHUNK_SIZE = 3 * 1024 * 1024;
+    if (file.size <= CHUNK_SIZE) {
+      return api.upload<T>('/datasets/upload', file, { onProgress });
+    }
+    const uploadId = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
+    for (let index = 0; index < totalChunks; index += 1) {
+      const start = index * CHUNK_SIZE;
+      const end = Math.min(file.size, start + CHUNK_SIZE);
+      const chunkForm = new FormData();
+      chunkForm.append('upload_id', uploadId);
+      chunkForm.append('chunk_index', String(index));
+      chunkForm.append('chunk', file.slice(start, end), file.name);
+      await client.post('/datasets/upload/chunk', chunkForm, {
+        onUploadProgress: (event) => {
+          if (!onProgress || !event.total) return;
+          const chunkFrac = event.loaded / event.total;
+          const overall = Math.min(95, Math.round(((index + chunkFrac) / totalChunks) * 95));
+          onProgress(overall);
+        },
+      });
+    }
+    onProgress?.(98);
+    const completeForm = new FormData();
+    completeForm.append('upload_id', uploadId);
+    completeForm.append('total_chunks', String(totalChunks));
+    completeForm.append('filename', file.name);
+    const response = await client.post<T>('/datasets/upload/complete', completeForm);
+    onProgress?.(100);
+    return response.data;
+  },
   message: (error: any): string => {
+    if (error?.response?.status === 413) {
+      return 'The file exceeds the server request-size limit (413 Payload Too Large). Try a smaller file or split it.';
+    }
     const detail = error?.response?.data?.detail;
     if (typeof detail === 'string' && detail.trim()) return detail;
     if (Array.isArray(detail) && detail.length > 0) {
